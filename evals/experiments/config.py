@@ -42,6 +42,7 @@ class ExperimentSettings(BaseSettings):
     experiment_chunks_per_paper: int = Field(default=12, ge=1, le=100)
     experiment_top_k: int = Field(default=5, ge=1, le=50)
     retrieval_mode: Literal["rrf", "kg", "pathrag"] = "rrf"
+    experiment_judge_backend: Literal["decisions", "ragas"] = "ragas"
 
     openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
 
@@ -115,6 +116,27 @@ def _apply_experiment_env(experiment: ExperimentSettings) -> None:
         os.environ[env_name] = _serialize_env_value(value)
 
 
+def _merge_experiment_settings(from_json: ExperimentSettings) -> ExperimentSettings:
+    """Merge JSON experiment fields with environment and .env overrides (defaults → JSON → env)."""
+    defaults = ExperimentSettings.model_construct()
+    resolved = ExperimentSettings()
+    updates: dict[str, object] = {}
+    for name in ExperimentSettings.model_fields:
+        if name in _SECRET_EXPERIMENT_FIELDS:
+            continue
+        json_value = getattr(from_json, name)
+        resolved_value = getattr(resolved, name)
+        default_value = getattr(defaults, name)
+        if name.upper() in os.environ:
+            updates[name] = resolved_value
+            continue
+        if resolved_value != default_value and resolved_value != json_value:
+            updates[name] = resolved_value
+    if not updates:
+        return from_json
+    return from_json.model_copy(update=updates)
+
+
 def sync_experiment_opensearch_partition(experiment: ExperimentSettings) -> None:
     """Align OpenSearch partition env with the experiment so index, count, and search match."""
     os.environ["OPENSEARCH__INGESTION_NAME"] = experiment.experiment_ingestion_name
@@ -178,9 +200,7 @@ def build_run_config(config_path: Path | None = None) -> ExperimentRunConfig:
     resolved = resolve_settings_path(config_path or DEFAULT_EXPERIMENT_CONFIG_PATH)
     file_config = load_experiment_config(resolved)
     apply_experiment_platform_settings(file_config.pdf_parser, file_config.chunking)
-    _apply_experiment_env(file_config.experiment)
-    # Environment (including .env) wins over JSON for experiment fields and secrets.
-    experiment = ExperimentSettings()
+    experiment = _merge_experiment_settings(file_config.experiment)
     sync_experiment_opensearch_partition(experiment)
     return ExperimentRunConfig(
         pdf_parser=file_config.pdf_parser,

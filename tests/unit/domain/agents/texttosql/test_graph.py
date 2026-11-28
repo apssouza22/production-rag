@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
-
 from src.agents.texttosql.config import TextToSQLConfig
 from src.agents.texttosql.graph import TextToSQLGraph
 from src.agents.texttosql.models import SqlCheckOutput, SqlGenerationOutput

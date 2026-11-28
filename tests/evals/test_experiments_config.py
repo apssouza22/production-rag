@@ -102,6 +102,34 @@ def test_build_run_config_syncs_opensearch_ingestion_partition(
     assert os.environ["OPENSEARCH__INGESTION_NAME"] == "eval-partition"
 
 
+def test_build_run_config_uses_json_when_env_missing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    config_path = tmp_path / "experiment-config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "experiment": {
+                    "experiment_ingestion_name": "from-json",
+                    "experiment_judge_backend": "decisions",
+                    "retrieval_mode": "kg",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    for key in (
+        "EXPERIMENT_INGESTION_NAME",
+        "EXPERIMENT_JUDGE_BACKEND",
+        "EXPERIMENT_RETRIEVAL_MODE",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    run_config = build_run_config(config_path)
+
+    assert run_config.experiment.experiment_ingestion_name == "from-json"
+    assert run_config.experiment.experiment_judge_backend == "decisions"
+    assert run_config.experiment.retrieval_mode == "kg"
+
+
 def test_build_run_config_applies_json_before_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     config_path = tmp_path / "experiment-config.json"
     config_path.write_text(
