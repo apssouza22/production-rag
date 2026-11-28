@@ -6,7 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from src.config import ChunkingSettings, PDFParserSettings
+from src.config import ChunkingSettings, KGSettings, PDFParserSettings, Settings
+from src.config import get_settings as get_app_settings
 from src.domain.arxiv_ingestion.common import get_cached_services
 from src.domain.pdf_parser.factory import make_pdf_parser_service
 from src.domain.search.config import RerankSearchConfig
@@ -29,7 +30,7 @@ class ExperimentSettings(BaseSettings):
         populate_by_name=True,
     )
 
-    evaluation_llm: str = "gpt-5.6-luna"
+    evaluation_llm: str = "gpt-6-luna"
     evaluation_base_url: str = "https://api.openai.com/v1"
     evaluation_api_key: str = ""
 
@@ -42,6 +43,7 @@ class ExperimentSettings(BaseSettings):
     experiment_chunks_per_paper: int = Field(default=12, ge=1, le=100)
     experiment_top_k: int = Field(default=5, ge=1, le=50)
     retrieval_mode: Literal["rrf", "kg", "pathrag"] = "rrf"
+    experiment_judge_backend: Literal["decisions", "ragas"] = "ragas"
 
     openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
 
@@ -74,6 +76,7 @@ class ExperimentConfigFile(BaseModel):
 
     pdf_parser: PDFParserSettings
     chunking: ChunkingSettings
+    kg: KGSettings
     query: QuerySettings
     experiment: ExperimentSettings
 
@@ -82,6 +85,7 @@ class ExperimentConfigFile(BaseModel):
 class ExperimentRunConfig:
     pdf_parser: PDFParserSettings
     chunking: ChunkingSettings
+    kg: KGSettings
     query: QuerySettings
     experiment: ExperimentSettings
     config_path: Path
@@ -115,6 +119,55 @@ def _apply_experiment_env(experiment: ExperimentSettings) -> None:
         os.environ[env_name] = _serialize_env_value(value)
 
 
+def _secret_field_env_name(field_name: str) -> str:
+    if field_name == "openai_api_key":
+        return "OPENAI_API_KEY"
+    return field_name.upper()
+
+
+def _merge_secret_experiment_fields(
+    from_json: ExperimentSettings,
+    resolved: ExperimentSettings,
+    defaults: ExperimentSettings,
+    updates: dict[str, object],
+) -> None:
+    """Apply defaults → JSON → env for API keys without exporting them to os.environ."""
+    for name in _SECRET_EXPERIMENT_FIELDS:
+        json_value = getattr(from_json, name)
+        resolved_value = getattr(resolved, name)
+        default_value = getattr(defaults, name)
+        env_name = _secret_field_env_name(name)
+        if env_name in os.environ:
+            updates[name] = resolved_value
+            continue
+        if json_value != default_value:
+            continue
+        if resolved_value != default_value:
+            updates[name] = resolved_value
+
+
+def _merge_experiment_settings(from_json: ExperimentSettings) -> ExperimentSettings:
+    """Merge JSON experiment fields with environment and .env overrides (defaults → JSON → env)."""
+    defaults = ExperimentSettings.model_construct()
+    resolved = ExperimentSettings()
+    updates: dict[str, object] = {}
+    for name in ExperimentSettings.model_fields:
+        if name in _SECRET_EXPERIMENT_FIELDS:
+            continue
+        json_value = getattr(from_json, name)
+        resolved_value = getattr(resolved, name)
+        default_value = getattr(defaults, name)
+        if name.upper() in os.environ:
+            updates[name] = resolved_value
+            continue
+        if resolved_value != default_value and resolved_value != json_value:
+            updates[name] = resolved_value
+    _merge_secret_experiment_fields(from_json, resolved, defaults, updates)
+    if not updates:
+        return from_json
+    return from_json.model_copy(update=updates)
+
+
 def sync_experiment_opensearch_partition(experiment: ExperimentSettings) -> None:
     """Align OpenSearch partition env with the experiment so index, count, and search match."""
     os.environ["OPENSEARCH__INGESTION_NAME"] = experiment.experiment_ingestion_name
@@ -132,6 +185,28 @@ def apply_experiment_platform_settings(pdf_parser: PDFParserSettings, chunking: 
     _apply_prefixed_env("CHUNKING", chunking)
     make_pdf_parser_service.cache_clear()
     get_cached_services.cache_clear()
+
+
+def apply_experiment_kg_settings(kg: KGSettings) -> None:
+    """Push KG config from the experiment file into env (``KG__*``)."""
+    _apply_prefixed_env("KG", kg)
+
+
+def materialize_experiment_app_settings(run_config: ExperimentRunConfig) -> Settings:
+    """Build app ``Settings`` from merged experiment file config, env, and experiment partition."""
+    base = get_app_settings()
+    ingestion_name = run_config.experiment.experiment_ingestion_name
+    opensearch = base.opensearch.model_copy(update={"ingestion_name": ingestion_name})
+    kg_ingestion = run_config.kg.ingestion_name.strip() or ingestion_name
+    kg = run_config.kg.model_copy(update={"ingestion_name": kg_ingestion})
+    return base.model_copy(
+        update={
+            "pdf_parser": run_config.pdf_parser,
+            "chunking": run_config.chunking,
+            "kg": kg,
+            "opensearch": opensearch,
+        }
+    )
 
 
 def _settings_defaults(settings_cls: type[BaseSettings]) -> dict[str, object]:
@@ -153,6 +228,7 @@ def load_experiment_config(path: Path | None = None) -> ExperimentConfigFile:
 
     pdf_section = raw.get("pdf_parser", {})
     chunk_section = raw.get("chunking", {})
+    kg_section = raw.get("kg", {})
     query_section = raw.get("query", {})
     experiment_section = raw.get("experiment", {})
 
@@ -160,6 +236,8 @@ def load_experiment_config(path: Path | None = None) -> ExperimentConfigFile:
         raise ValueError("'pdf_parser' must be a JSON object")
     if not isinstance(chunk_section, dict):
         raise ValueError("'chunking' must be a JSON object")
+    if not isinstance(kg_section, dict):
+        raise ValueError("'kg' must be a JSON object")
     if not isinstance(query_section, dict):
         raise ValueError("'query' must be a JSON object")
     if not isinstance(experiment_section, dict):
@@ -168,6 +246,7 @@ def load_experiment_config(path: Path | None = None) -> ExperimentConfigFile:
     return ExperimentConfigFile(
         pdf_parser=PDFParserSettings.model_validate({**_settings_defaults(PDFParserSettings), **pdf_section}),
         chunking=ChunkingSettings.model_validate({**_settings_defaults(ChunkingSettings), **chunk_section}),
+        kg=KGSettings.model_validate({**_settings_defaults(KGSettings), **kg_section}),
         query=QuerySettings.model_validate(query_section),
         experiment=ExperimentSettings.model_validate({**_settings_defaults(ExperimentSettings), **experiment_section}),
     )
@@ -178,13 +257,14 @@ def build_run_config(config_path: Path | None = None) -> ExperimentRunConfig:
     resolved = resolve_settings_path(config_path or DEFAULT_EXPERIMENT_CONFIG_PATH)
     file_config = load_experiment_config(resolved)
     apply_experiment_platform_settings(file_config.pdf_parser, file_config.chunking)
-    _apply_experiment_env(file_config.experiment)
-    # Environment (including .env) wins over JSON for experiment fields and secrets.
-    experiment = ExperimentSettings()
+    apply_experiment_kg_settings(file_config.kg)
+    experiment = _merge_experiment_settings(file_config.experiment)
     sync_experiment_opensearch_partition(experiment)
+    kg = KGSettings()
     return ExperimentRunConfig(
         pdf_parser=file_config.pdf_parser,
         chunking=file_config.chunking,
+        kg=kg,
         query=file_config.query,
         experiment=experiment,
         config_path=resolved,

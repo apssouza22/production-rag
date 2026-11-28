@@ -42,7 +42,7 @@ Configure eval-related variables in the root `.env` (see `.env.example`):
 | `LANGFUSE_PUBLIC_KEY` | Langfuse public key (same project as the RAG API) |
 | `LANGFUSE_SECRET_KEY` | Langfuse secret key |
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com` or `https://us.cloud.langfuse.com` |
-| `EVALUATION_LLM` | Judge model (e.g. `gpt-4o-mini`) |
+| `EVALUATION_LLM` | Judge model (default: `gpt-6-luna`) |
 | `EVALUATION_API_KEY` | API key for the judge LLM (falls back to `OPENAI_API_KEY`) |
 | `EVALUATION_BASE_URL` | OpenAI-compatible endpoint (default: `https://api.openai.com/v1`) |
 | `EVALUATION_SLEEP_TIME` | Seconds to wait between traces (default: `10`) |
@@ -77,15 +77,15 @@ Metric prompts live in `evals/live_req_evals/metrics/prompts/`. Add a new `.md` 
 
 Reports are written to `evals/reports/`.
 
-## Ragas Retrieval Evaluation (`rag_evals`)
+## RAG retrieval evaluation (`rag_evals`)
 
-Evaluates retrieval and response quality with Ragas metrics. For each query in the dataset, contexts are fetched from the running RAG API's `/api/v1/rerank-search` endpoint, which delegates to `rerank_search_service.search`.
+Evaluates retrieval and response quality with LLM judges. By default (`RAG_EVAL_JUDGE_BACKEND=decisions`) metrics use the same OpenAI Decisions stack as production agentic grading; set `RAG_EVAL_JUDGE_BACKEND=ragas` to use Ragas v2 wrappers instead. For each query, contexts are fetched from `/api/v1/rerank-search`.
 
 ### Prerequisites
 
 1. The main RAG API stack is running (`make start` from the repo root)
 2. OpenSearch is indexed with papers
-3. An OpenAI API key for Ragas judge metrics
+3. An OpenAI API key for judge metrics (`EVALUATION_API_KEY` or `OPENAI_API_KEY`)
 
 ### Metrics
 
@@ -108,6 +108,7 @@ Evaluates retrieval and response quality with Ragas metrics. For each query in t
 | `RAG_EVAL_USE_HYBRID` | Use hybrid search (default: `true`) |
 | `RAG_EVAL_RERANK_ENABLED` | Enable Jina reranking (default: `true`) |
 | `RAG_EVAL_GENERATE_RESPONSES` | Generate answers when omitted from dataset (default: `true`) |
+| `RAG_EVAL_JUDGE_BACKEND` | `decisions` (default) or `ragas` for judge implementation |
 
 Dataset format:
 
@@ -217,7 +218,7 @@ A single command that takes the PDFs in `evals/experiments/data/arxiv_pdfs/` fro
 2. Otherwise `ExperimentIngestor` (`evals/experiments/ingestion.py`) loads metadata for local PDFs via `ArxivIngestionService`, then runs `parse_pdfs_to_markdown` → `persist_papers` → `index_papers_hybrid` for the experiment `ingestion_name`. Use `make experiment-eval-fresh` (or `--force-ingest`) to re-index when chunks already exist.
 3. Generates question/reference pairs from the indexed chunks with the judge model and caches them to `evals/experiments/generated_queries.json`.
 4. For each question, retrieves contexts with `rerank_search_service.search` and generates an answer from those contexts.
-5. Scores every sample with retrieval-focused Ragas metrics (`context_relevance`, `context_utilization`, `context_precision`, `context_recall`) and writes a unified report.
+5. Scores every sample with retrieval-focused metrics (`context_relevance`, `context_utilization`, `context_precision`, `context_recall`) and writes a unified report. Judge implementation is `EXPERIMENT_JUDGE_BACKEND` (`ragas` default, or `decisions`), not `RAG_EVAL_JUDGE_BACKEND`.
 
 Everything is scoped to a dedicated ingestion partition (default `evals-experiments`), which the CLI exports as `OPENSEARCH__INGESTION_NAME` so indexing and retrieval filter on the same value. Experiment chunks therefore stay out of your production or dev partitions.
 
@@ -259,6 +260,7 @@ Environment variables still override individual fields when set:
 | `EXPERIMENT_CHUNKS_PER_PAPER` | Chunks shown to the generator per paper (default: `12`) |
 | `EXPERIMENT_TOP_K` | Contexts retrieved per query (default: `5`) |
 | `EXPERIMENT_RETRIEVAL_MODE` | `rrf` (hybrid + optional Jina rerank) or `kg` (dual-level graph retrieval; requires `KG__ENABLED=true`) |
+| `EXPERIMENT_JUDGE_BACKEND` | `ragas` (default) or `decisions` for the four retrieval judges |
 
 ### Usage
 

@@ -38,11 +38,25 @@ class ExperimentDataset:
         self.source_location = str(settings.experiment_queries_path)
 
     async def load(self) -> list[EvalSample]:
+        total = len(self.queries)
+        logger.info("Building %s experiment sample(s) (retrieve + grounded answer)", total)
         samples: list[EvalSample] = []
-        for query in self.queries:
+        for index, query in enumerate(self.queries, start=1):
+            preview = query.user_input if len(query.user_input) <= 96 else f"{query.user_input[:93]}..."
+            logger.info("[%s/%s] Query: %s", index, total, preview)
             sample = await self._build_sample(query)
             if sample is not None:
                 samples.append(sample)
+                logger.info(
+                    "[%s/%s] Sample ready: %s context(s), retrieval_mode=%s",
+                    index,
+                    total,
+                    len(sample.contexts),
+                    sample.metadata.get("retrieval_mode", "rrf"),
+                )
+            else:
+                logger.warning("[%s/%s] Skipped (no retrieved contexts)", index, total)
+        logger.info("Dataset build complete: %s/%s sample(s) will be scored", len(samples), total)
         return samples
 
     async def _build_sample(self, query: ExperimentQuery) -> EvalSample | None:

@@ -59,6 +59,7 @@ async def test_rag_evaluation_runner_with_mocked_external_services(tmp_path: Pat
         rag_eval_dataset_path=dataset_path,
         rag_eval_top_k=1,
         rag_eval_request_timeout=5,
+        rag_eval_judge_backend="ragas",
     )
 
     api_response = Mock()

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,7 +18,7 @@ class RagEvalSettings(BaseSettings):
         populate_by_name=True,
     )
 
-    evaluation_llm: str = "gpt-4o-mini"
+    evaluation_llm: str = "gpt-6-luna"
     evaluation_base_url: str = "https://api.openai.com/v1"
     evaluation_api_key: str = ""
 
@@ -36,6 +37,7 @@ class RagEvalSettings(BaseSettings):
     rag_eval_experiment_description: str = "Ragas retrieval evaluation via rerank search"
     rag_eval_langfuse_dataset: str = ""
     rag_eval_max_concurrency: int = Field(default=3, ge=1, le=50)
+    rag_eval_judge_backend: Literal["decisions", "ragas"] = "decisions"
 
     openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
 

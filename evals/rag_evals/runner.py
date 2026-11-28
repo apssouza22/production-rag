@@ -7,6 +7,7 @@ from evals.core.datasets import Dataset
 from evals.core.evaluator import Evaluator
 from evals.core.llm import make_eval_chat_model
 from evals.core.metrics import Metric
+from evals.core.ragas_metrics import build_metrics
 from evals.core.report_publisher import ReportPublisher, make_file_report_publisher
 from evals.core.reporting import (
     EvaluationReport,
@@ -17,7 +18,6 @@ from evals.core.reporting import (
 from evals.core.runner import EvalRunner
 from evals.rag_evals.config import RagEvalSettings, get_settings
 from evals.rag_evals.dataset import DatasetBuilder, RagDataset
-from evals.rag_evals.metrics import build_metrics
 from evals.rag_evals.retrieval import RerankSearchClient
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ class RagEvaluationRunner(EvalRunner):
             chat_model=self.chat_model,
         )
         self.dataset: Dataset = dataset or RagDataset(self.settings.rag_eval_dataset_path, self.dataset_builder)
-        self.metrics = metrics if metrics is not None else build_metrics(self.chat_model)
+        self.metrics = metrics if metrics is not None else build_metrics(self.chat_model, self.settings)
         self.evaluator = Evaluator(self.metrics, progress_description="Evaluating RAG samples")
         self.report_publisher = report_publisher or make_file_report_publisher(reports_dir=REPORTS_DIR)
         self.report: EvaluationReport | None = None

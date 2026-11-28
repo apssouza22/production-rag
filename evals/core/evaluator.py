@@ -16,6 +16,14 @@ from evals.core.schemas import EvalSample, MetricResult
 logger = logging.getLogger(__name__)
 
 
+def _format_metric_result(result: MetricResult) -> str:
+    if result.error:
+        return f"{result.name}=error"
+    if result.value is None:
+        return f"{result.name}=n/a"
+    return f"{result.name}={result.value:.4f}"
+
+
 class MetricMetadata(BaseModel):
     """Serializable metric information included in an evaluation response."""
 
@@ -71,12 +79,16 @@ class Evaluator:
         start_time = time.time()
         samples = await dataset.load()
         items: list[EvaluationItemResult] = []
+        sample_total = len(samples)
+        logger.info("Scoring %s sample(s) with %s metric(s)", sample_total, len(self.metrics))
 
         for index, sample in enumerate(tqdm(samples, desc=self.progress_description)):
             metric_results: list[MetricResult] = []
+            item_id = sample.source_id or f"sample-{index}"
+            logger.info("Scoring sample %s/%s (id=%s)", index + 1, sample_total, item_id)
             for metric in self.metrics:
                 try:
-                    logger.info("Evaluating sample %s with metric %s", sample.source_id, metric.name)
+                    logger.debug("Metric %s for sample %s", metric.name, item_id)
                     result = await metric.score(sample)
                 except Exception as exc:
                     logger.exception("Metric %s evaluation failed", metric.name)
@@ -85,6 +97,9 @@ class Evaluator:
                 metric_results.append(result)
                 for handler in self.result_handlers:
                     await handler.handle(sample, result)
+
+            summary = ", ".join(_format_metric_result(result) for result in metric_results)
+            logger.info("Sample %s/%s scored: %s", index + 1, sample_total, summary)
 
             items.append(
                 EvaluationItemResult(

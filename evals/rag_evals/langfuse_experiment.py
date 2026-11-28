@@ -10,12 +10,12 @@ from langfuse.experiment import EvaluatorFunction, ExperimentResult, LocalExperi
 from evals.core.evaluator import EvaluationItemResult, EvaluationResponse, MetricMetadata
 from evals.core.llm import make_eval_chat_model
 from evals.core.metrics import Metric
+from evals.core.ragas_metrics import build_metrics
 from evals.core.report_publisher import ReportPublisher, make_file_report_publisher
 from evals.core.reporting import EvaluationReport, build_report
 from evals.core.schemas import EvalSample, MetricResult
 from evals.rag_evals.config import RagEvalSettings, get_settings
 from evals.rag_evals.dataset import DatasetBuilder, load_queries
-from evals.rag_evals.metrics import build_metrics
 from evals.rag_evals.retrieval import RerankSearchClient
 from evals.rag_evals.schemas import EvalQuery
 
@@ -280,7 +280,7 @@ class RagLangfuseExperiment:
             retrieval_client=self.retrieval_client,
             chat_model=self.chat_model,
         )
-        self.metrics = build_metrics(self.chat_model)
+        self.metrics = build_metrics(self.chat_model, self.settings)
         self.report_publisher = report_publisher or make_file_report_publisher(reports_dir=REPORTS_DIR)
         self.report: EvaluationReport | None = None
 

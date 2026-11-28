@@ -248,7 +248,7 @@ Requires Langfuse keys aligned with the running API and an OpenAI-compatible jud
 2. `RerankSearchClient` calls **`POST /api/v1/rerank-search`** with the same hybrid + rerank flags as production (`RAG_EVAL_*` settings).
 3. Contexts are **`chunk_text`** from the post-rerank list (not contextualized embedding text — generation sees what the agent sees).
 4. If `response` is missing and `RAG_EVAL_GENERATE_RESPONSES=true`, the harness generates an answer with the same grounding instruction as production RAG: excerpts only, admit ignorance when unsupported.
-5. Six Ragas metrics run through thin `Metric` wrappers in `evals/rag_evals/metrics.py`.
+5. Six retrieval metrics run through `evals/core/ragas_metrics.py`. Default judges use `src/platform/decisions` (`RAG_EVAL_JUDGE_BACKEND=decisions`); `ragas` keeps the Ragas v2 wrappers for comparison.
 
 ### 5.2 Metric decomposition
 
@@ -385,10 +385,14 @@ Scores are computed and stored, but **nothing fails CI or blocks deploy** on reg
 1. Create `evals/live_req_evals/metrics/prompts/my_metric.md`.
 2. Re-run `live_req_evals` — discovery is automatic.
 
-### Add a Ragas or custom metric
+### Add a retrieval judge metric
+
+Implement scoring in `evals/core/judge/` (prompts aligned with Ragas v2) and register the metric class in `evals/core/ragas_metrics.py` for both backends when needed.
+
+### Add a Ragas or custom metric (legacy section)
 
 1. Implement `Metric` with the right `required_fields`.
-2. Register in `rag_evals/metrics.py` `build_metrics()` (or pass a custom list into the runner in tests).
+2. Register in `evals/core/ragas_metrics.py` `build_metrics()` (or pass a custom list into the runner in tests).
 
 ### Add a new runner
 

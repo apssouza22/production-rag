@@ -50,6 +50,10 @@ class SearchService:
             and self.reranker_client.is_configured
         )
 
+    def _needs_query_embedding(self) -> bool:
+        """Hybrid RRF requires a query vector; BM25-only and Jina rerank do not."""
+        return self.config.use_hybrid
+
     async def search_rrf(self, query: str, *, top_k: int) -> DocumentSearchResult:
         """Retrieve documents from OpenSearch and optionally rerank them with Jina.
 
@@ -74,7 +78,9 @@ class SearchService:
             search_size,
         )
 
-        query_embedding = await self.embeddings_client.embed_query(query)
+        query_embedding: list[float] | None = None
+        if self._needs_query_embedding():
+            query_embedding = await self.embeddings_client.embed_query(query)
         search_results = self.paper_rrf_search.search_unified(
             query=query,
             query_embedding=query_embedding,

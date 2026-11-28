@@ -81,10 +81,10 @@ texttosql-eval-no-report: ## Run text-to-SQL eval without JSON report
 	uv run python -m evals.texttosql_evals.main --quick --no-report
 
 experiment-eval: ## Ingest evals/experiments/arxiv_pdfs (if needed) and run the Ragas experiment
-	uv run python -m evals.experiments.main $(if $(EXPERIMENT_SETTINGS),--settings $(EXPERIMENT_SETTINGS),)
+	uv run python -m evals.experiments.main --settings $(or $(EXPERIMENT_SETTINGS),evals/experiments/data/settings/experiment-config.json)
 
 experiment-eval-fresh: ## Same as experiment-eval, but force re-ingestion (reuse cached questions if present)
-	uv run python -m evals.experiments.main --force-ingest $(if $(EXPERIMENT_SETTINGS),--settings $(EXPERIMENT_SETTINGS),)
+	uv run python -m evals.experiments.main --force-ingest --settings $(or $(EXPERIMENT_SETTINGS),evals/experiments/data/settings/experiment-config.json)
 
 kg-index: ## Build KG for comma-separated DOCUMENT_IDS (ARXIV_IDS accepted as env alias; requires KG__ENABLED=true)
 	@test -n "$(DOCUMENT_IDS)$(ARXIV_IDS)" || (echo "Usage: make kg-index DOCUMENT_IDS=id1,id2 [REPLACE=1]  (or ARXIV_IDS=...)" && exit 1)

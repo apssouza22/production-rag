@@ -12,7 +12,7 @@ from .ontology import default_ontology_path
 class TextToSQLConfig(BaseModel):
     """Configuration for the text-to-SQL LangGraph agent."""
 
-    model: str = "gpt-4o-mini"
+    model: str = "gpt-5.6-luna"
     temperature: float = 0.0
     top_k: int = 5
     dialect: str = "postgresql"

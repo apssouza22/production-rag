@@ -75,6 +75,11 @@ async def run_experiment(args: argparse.Namespace, run_config: ExperimentRunConf
     print_info(f"Ingestion partition: {settings.experiment_ingestion_name}")
     print_info(f"Retrieval mode: {settings.retrieval_mode}")
     print_info(f"Judge model: {settings.evaluation_llm}")
+    print_info(f"Judge backend: {settings.experiment_judge_backend}")
+    print_info(f"Ingestion partition: {settings.experiment_ingestion_name}")
+    print_info(f"Retrieval mode: {settings.retrieval_mode}")
+    print_info(f"Query rerank: hybrid={run_config.query.use_hybrid} rerank={run_config.query.rerank_enabled}")
+    print_info("Progress is logged at INFO (ingestion → dataset build → per-sample scores)")
 
     try:
         runner = ExperimentRunner(
@@ -84,8 +89,11 @@ async def run_experiment(args: argparse.Namespace, run_config: ExperimentRunConf
             report_publisher=make_report_publisher(enabled=not args.no_report, reports_dir=REPORTS_DIR),
         )
         report = await runner.run_eval()
-        print_success("Experiment evaluation completed successfully!")
         display_summary(report)
+        print_success(
+            f"Experiment evaluation completed in {report['duration_seconds']:.2f} seconds "
+            f"({report['evaluated_items']}/{report['total_items']} items scored)"
+        )
     except Exception as exc:
         print_error(f"Experiment evaluation failed: {exc}")
         logging.exception("Experiment evaluation failed")
