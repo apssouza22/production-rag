@@ -18,7 +18,7 @@ class RagEvalSettings(BaseSettings):
         populate_by_name=True,
     )
 
-    evaluation_llm: str = "gpt-4o-mini"
+    evaluation_llm: str = "gpt-6-luna"
     evaluation_base_url: str = "https://api.openai.com/v1"
     evaluation_api_key: str = ""
 

@@ -20,7 +20,7 @@ class AskRequest(BaseModel):
                 "query": "What are transformers in machine learning?",
                 "top_k": 3,
                 "use_hybrid": True,
-                "model": "gpt-4o-mini",
+                "model": "gpt-5.6-luna",
                 "categories": ["cs.AI", "cs.LG"],
             }
         }

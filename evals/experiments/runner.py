@@ -5,7 +5,6 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from src.config import get_settings as get_app_settings
 from src.domain.db.factory import make_database
 from src.domain.jinaai.factory import make_embeddings_service, make_reranker_client
 from src.domain.kg.factory import make_dual_level_kg_retrieval_service
@@ -24,7 +23,7 @@ from evals.core.reporting import (
     get_dataset_source_name,
 )
 from evals.core.runner import EvalRunner
-from evals.experiments.config import ExperimentRunConfig, get_settings
+from evals.experiments.config import ExperimentRunConfig, get_settings, materialize_experiment_app_settings
 from evals.experiments.dataset import ExperimentDataset
 from evals.experiments.ingestion import ensure_ingested
 from evals.experiments.question_gen import QuestionGenerator
@@ -49,15 +48,16 @@ class ExperimentRunner(EvalRunner):
     ) -> None:
         self.run_config = run_config or get_settings()
         self.settings = self.run_config.experiment
+        self.app_settings = materialize_experiment_app_settings(self.run_config)
         self.force_ingest = force_ingest
         self.regenerate_queries = regenerate_queries
 
-        if self.settings.retrieval_mode in ("kg", "pathrag") and not get_app_settings().kg.enabled:
+        if self.settings.retrieval_mode in ("kg", "pathrag") and not self.app_settings.kg.enabled:
             raise RuntimeError(
                 "experiment retrieval_mode=kg or pathrag requires KG__ENABLED=true and a indexed KG "
                 "for the experiment partition"
             )
-        if self.settings.retrieval_mode == "pathrag" and not get_app_settings().kg.path_retrieval_enabled:
+        if self.settings.retrieval_mode == "pathrag" and not self.app_settings.kg.path_retrieval_enabled:
             raise RuntimeError(
                 "experiment retrieval_mode=pathrag requires KG__PATH_RETRIEVAL_ENABLED=true"
             )
@@ -74,7 +74,7 @@ class ExperimentRunner(EvalRunner):
         if self.settings.retrieval_mode in ("kg", "pathrag"):
             kg_retrieval_service = make_dual_level_kg_retrieval_service(
                 database=make_database(),
-                settings=get_app_settings(),
+                settings=self.app_settings,
                 reranker_client=make_reranker_client(),
             )
         self.rerank_search_service = make_rerank_search_service(
@@ -117,7 +117,7 @@ class ExperimentRunner(EvalRunner):
         ingestion = await asyncio.to_thread(
             ensure_ingested,
             self.paper_rrf_search,
-            self.settings,
+            self.run_config,
             force=self.force_ingest,
         )
         logger.info(

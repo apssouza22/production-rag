@@ -9,9 +9,11 @@ import pytest
 from evals.experiments.config import (
     ExperimentSettings,
     QuerySettings,
+    apply_experiment_kg_settings,
     apply_experiment_platform_settings,
     build_run_config,
     load_experiment_config,
+    materialize_experiment_app_settings,
     resolve_settings_path,
     sync_experiment_opensearch_partition,
 )
@@ -130,6 +132,34 @@ def test_build_run_config_uses_json_when_env_missing(monkeypatch: pytest.MonkeyP
     assert run_config.experiment.retrieval_mode == "kg"
 
 
+def test_build_run_config_uses_env_api_keys_when_json_omits_secrets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config_path = tmp_path / "experiment-config.json"
+    config_path.write_text(
+        json.dumps({"experiment": {"experiment_ingestion_name": "json-partition"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-from-env")
+
+    run_config = build_run_config(config_path)
+
+    assert run_config.experiment.judge_api_key == "sk-test-from-env"
+
+
+def test_build_run_config_env_api_key_overrides_json_secret(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    config_path = tmp_path / "experiment-config.json"
+    config_path.write_text(
+        json.dumps({"experiment": {"evaluation_api_key": "sk-from-json"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("EVALUATION_API_KEY", "sk-from-env")
+
+    run_config = build_run_config(config_path)
+
+    assert run_config.experiment.judge_api_key == "sk-from-env"
+
+
 def test_build_run_config_applies_json_before_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     config_path = tmp_path / "experiment-config.json"
     config_path.write_text(
@@ -151,6 +181,40 @@ def test_load_experiment_config_parses_retrieval_mode(tmp_path: Path) -> None:
     loaded = load_experiment_config(config_path)
 
     assert loaded.experiment.retrieval_mode == "kg"
+
+
+def test_apply_experiment_kg_settings_sets_env() -> None:
+    loaded = load_experiment_config()
+    kg = loaded.kg.model_copy(update={"enabled": True, "max_concurrent_extractions": 2})
+
+    apply_experiment_kg_settings(kg)
+
+    assert os.environ["KG__ENABLED"] == "true"
+    assert os.environ["KG__MAX_CONCURRENT_EXTRACTIONS"] == "2"
+
+
+def test_materialize_experiment_app_settings_uses_file_kg_and_partition(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config_path = tmp_path / "experiment-config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "kg": {"enabled": True, "max_entities_per_chunk": 9},
+                "experiment": {"experiment_ingestion_name": "kg-partition"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("KG__ENABLED", raising=False)
+
+    run_config = build_run_config(config_path)
+    app = materialize_experiment_app_settings(run_config)
+
+    assert app.kg.enabled is True
+    assert app.kg.max_entities_per_chunk == 9
+    assert app.kg.ingestion_name == "kg-partition"
+    assert app.opensearch.ingestion_name == "kg-partition"
 
 
 def test_sync_experiment_partition_sets_kg_ingestion_for_kg_mode(

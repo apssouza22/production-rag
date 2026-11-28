@@ -13,7 +13,7 @@ class TextToSQLRequest(BaseModel):
         json_schema_extra = {
             "example": {
                 "query": "How many papers have been processed into the database?",
-                "model": "gpt-4o-mini",
+                "model": "gpt-5.6-luna",
             }
         }
 

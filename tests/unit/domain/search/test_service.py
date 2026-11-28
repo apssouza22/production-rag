@@ -151,8 +151,10 @@ async def test_search_bm25_mode(mock_opensearch_client, mock_jina_embeddings_cli
 
     await service.search_rrf(query="test", top_k=2)
 
+    mock_jina_embeddings_client.embed_query.assert_not_awaited()
     call_args = mock_opensearch_client.search_unified.call_args
     assert call_args.kwargs["use_hybrid"] is False
+    assert call_args.kwargs["query_embedding"] is None
 
     result = await service.search_rrf(query="test", top_k=2)
     assert result.search_mode == "bm25"

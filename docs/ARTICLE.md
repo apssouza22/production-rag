@@ -454,6 +454,8 @@ Each node does one job and returns a state update.
 
 Both layers are toggleable via `enable_citation_validation` and `enable_abstention_judge` in `GraphConfig`. The judge adds one LLM call (~1-3s) on every answered request; citation validation is regex post-processing and costs nothing at runtime.
 
+Guardrail, document grading, and the abstention judge share a **Decisions-first** path (`src/platform/decisions`): each node asks a `Noul` yes/no probability or a `Choice` over a small label set via OpenAI's Decisions API, configured through `DECISIONS_MODEL` (defaulting to `AGENT_MODEL`). Structured chat output remains the fallback when the Decisions backend refuses or errors — the same pattern `rag_evals` uses for judge metrics (§11.2.1). That keeps judgement calls short, keeps them on decision-oriented models where you configure them, and lets golden-set evals exercise the same stack you serve.
+
 Now the detail I find most instructive in this whole codebase, because it looks like an inconsistency and isn't. **The two LLM judgement nodes fail in opposite directions.**
 
 When the guardrail's LLM call fails, it defaults to a score of 50. The threshold is 60. So a guardrail failure routes to `out_of_scope`: it **fails closed** and refuses.
@@ -800,12 +802,12 @@ flowchart TB
         Q["rag_evals/queries.json<br/>user_input + reference"] --> RS["POST /api/v1/rerank-search<br/>hybrid + rerank, top_k=5"]
         RS --> CTX["retrieved_contexts<br/>chunk_text from after_rerank"]
         CTX --> GEN["Optional response generation<br/>from contexts only"]
-        GEN --> RAG["Ragas metrics<br/>6 scorers, gpt-4o-mini judge"]
+        GEN --> RAG["Retrieval metrics<br/>6 scorers, Decisions judge<br/>(Ragas optional)"]
         RAG --> H2["JSON report in reports/<br/>evaluation_report_rag_evaluation_*.json"]
     end
 ```
 
-Both packages live under `evals/` as part of the main project. Eval-specific dependencies (Ragas, judge LLM clients) are installed via the `evals` dependency group and are not required in the production API container image.
+Both packages live under `evals/` as part of the main project. Eval-specific dependencies (Ragas when used as the judge backend, judge LLM clients) are installed via the `evals` dependency group and are not required in the production API container image.
 
 ### 11.1 Production trace scoring (`live_req_evals`)
 
@@ -829,7 +831,9 @@ Scoring production traffic rather than a static test set is what makes this usef
 
 ### 11.2 Golden-set retrieval scoring (`rag_evals`)
 
-`rag_evals` scores what you *intended* the retrieval stack to do. For each query in a JSON dataset with a reference answer, it calls the same `/api/v1/rerank-search` endpoint the production stack uses — hybrid search, RRF fusion, Jina reranking — and evaluates the returned `chunk_text` contexts with [Ragas](https://docs.ragas.io/) metrics. When a query has no pre-written `response`, the harness generates one from the retrieved contexts alone (same grounding instruction as the RAG prompt: answer only from excerpts, say you do not know otherwise).
+`rag_evals` scores what you *intended* the retrieval stack to do. For each query in a JSON dataset with a reference answer, it calls the same `/api/v1/rerank-search` endpoint the production stack uses — hybrid search, RRF fusion, Jina reranking — and evaluates the returned `chunk_text` contexts with the same six-metric decomposition Ragas popularized (context relevance through factual correctness). When a query has no pre-written `response`, the harness generates one from the retrieved contexts alone (same grounding instruction as the RAG prompt: answer only from excerpts, say you do not know otherwise).
+
+By default the **judges** are not generic chat completions with large structured JSON schemas. They go through OpenAI's **Decisions** API, wired the same way as production guardrail, document grading, and the abstention judge (`RAG_EVAL_JUDGE_BACKEND=decisions`, implemented in `evals/core/judge/` atop `src/platform/decisions`). Set `RAG_EVAL_JUDGE_BACKEND=ragas` when you need byte-for-byte parity with Ragas v2 wrapper behaviour for papers or baselines.
 
 ```bash
 make rag-eval    # or: uv run python -m evals.rag_evals.main --quick
@@ -848,7 +852,30 @@ Six metrics, split by whether they need a reference answer:
 
 The seed dataset in `rag_evals/queries.json` has three CS.AI questions — RAG approaches, transformer long-context reasoning, hallucination reduction. Small on purpose: it is a regression harness, not a benchmark leaderboard. Grow it as you find failure modes in production traces.
 
-**Baseline on the course local setup** (OpenAI via Bifrost for generation, hybrid + rerank, `top_k=5`, judge `gpt-4o-mini`, September 2026):
+### 11.2.1 Why Decisions for eval judges
+
+Golden-set evals are judge-heavy. A single query with five retrieved chunks can trigger dozens of LLM calls under a naïve "full chat model + Pydantic schema per verdict" design. That is fine for a one-off notebook; it is the wrong default for a harness you re-run after every retrieval tweak.
+
+The Decisions stack attacks **cost** and **wall-clock** on three axes that matter in practice:
+
+**Specialised decision models.** Judging is classification, not open-ended generation. The harness uses `EVALUATION_LLM` (and optionally `DECISIONS_MODEL` when you align eval credentials with production settings) through `DecisionsClient`, the same client the agent graph uses for grading. OpenAI's Decisions API is built for yes/no probabilities (`Noul`) and labelled choices (`Choice` with criteria) rather than long assistant prose, which cuts output tokens and lets you point at smaller, decision-tuned model families instead of paying chat-model prices for a float in `[0, 1]`.
+
+**Fewer round trips.** Multiple questions against the same state can share one Decisions `invoke`. Context relevance runs two independent judges, but `EvalJudgeEngine.dual_relevance_ratings` batches them as `judge1` and `judge2` `Choice` questions in a single call. Context precision fires one `Noul` per chunk, parallelised under `RAG_EVAL_MAX_CONURRENCY`, instead of serialising separate structured completions.
+
+**Production parity.** When eval judges and live grading both use Decisions, a regression in `context_precision` is measuring the same class of model behaviour as `grade_documents` — not a different prompt envelope that happened to disagree with production on the third query. That alignment is free once you share `src/platform/decisions`; the alternative is maintaining two judge stacks.
+
+The metric *recipes* still follow Ragas semantics (decompose claims, average precision over chunk verdicts, dual-judge relevance aggregation). Steps that genuinely need list-shaped structured output — statement extraction for faithfulness, attributed-sentence classification for context recall — fall back to `with_structured_output` on the evaluation chat model. Decisions handles the high-volume binary and ordinal gates; structured chat remains the escape hatch, not the default.
+
+```bash
+# .env — default judge stack matches agentic grading
+RAG_EVAL_JUDGE_BACKEND=decisions
+EVALUATION_LLM=gpt-6-luna          # judge + generation for eval harness
+# DECISIONS_MODEL=...              # optional override; empty inherits EVALUATION_LLM / AGENT_MODEL
+```
+
+Local-PDF retrieval experiments use the same pattern via `EXPERIMENT_JUDGE_BACKEND=decisions` (see [evals.md](evals.md)). When you need the old path — reproducing a published Ragas number — switch the backend to `ragas` and accept the extra latency and token spend.
+
+**Baseline on the course local setup** (OpenAI via Bifrost for generation, hybrid + rerank, `top_k=5`, Decisions-backed judges, September 2026):
 
 | Metric | Avg score |
 |---|---|
@@ -859,7 +886,7 @@ The seed dataset in `rag_evals/queries.json` has three CS.AI questions — RAG a
 | `context_recall` | 0.33 |
 | `factual_correctness` | 0.00 |
 
-Those numbers are not good, and that is the point. Two of three queries produced "I do not know" despite retrieving five chunks each — retrieval ran, but the small local model refused to synthesise from the excerpts. The third query retrieved on-topic chunks about a user-simulator paper and scored well on faithfulness (1.0) while `factual_correctness` stayed at zero, because the answer discussed the wrong paper relative to the reference. Ragas separated a retrieval miss from a generation miss without anyone reading the traces by hand. That is exactly the decomposition the quality ladder in §14 is built around.
+Those numbers are not good, and that is the point. Two of three queries produced "I do not know" despite retrieving five chunks each — retrieval ran, but the small local model refused to synthesise from the excerpts. The third query retrieved on-topic chunks about a user-simulator paper and scored well on faithfulness (1.0) while `factual_correctness` stayed at zero, because the answer discussed the wrong paper relative to the reference. The six-metric harness separated a retrieval miss from a generation miss without anyone reading the traces by hand. That is exactly the decomposition the quality ladder in §14 is built around.
 
 Re-run after any change to chunking, field boosts, contextual retrieval, or reranking. The report lands in `evals/reports/evaluation_report_rag_evaluation_<timestamp>.json` (unified schema v1.0) with per-query breakdowns.
 
@@ -956,10 +983,10 @@ The layer-by-layer walk above spreads the quality techniques across eight sectio
 | Generate | Model fallback chain (`BIFROST_FALLBACK_MODELS`) | Primary model outage lands on the next model instead of a 500; covers `generate()` and LangGraph nodes | Lower answer quality on fallback; must be visible in metrics | Yes |
 | Generate | Prompt trimmed to `arxiv_id` + `chunk_text` | ~80% smaller prompts, less distraction | None | Yes |
 | Generate | Grounding instructions + mandatory `[Source: title]` citations | Answers cite papers; validator enforces it post-generation | Longer system prompt + formatted retrieval context | Yes, agentic path |
-| Generate | Structured output for judgement nodes | Guardrail and grader return parseable scores, not prose | None | Yes |
+| Generate | Decisions API + structured fallback for judgement nodes | Guardrail, grader, and abstention judge return probabilities/labels without long JSON prose | Decision-model call; falls back to structured chat | Yes |
 | Serve | Semantic cache with 0.90 confidence floor | Latency drops from 15-20s to 50-100ms without serving near-miss answers | Risk of a wrong hit if the threshold is lowered | Yes |
 | Measure | LLM-as-judge on production traces (`live_req_evals`) | You find out whether live traffic got worse | Judge model calls, offline | Yes |
-| Measure | **Ragas golden-set eval** (`rag_evals`) | Retrieval precision/recall/faithfulness on a fixed dataset via `/api/v1/rerank-search` | Judge model calls, requires indexed corpus | Yes |
+| Measure | **Golden-set eval** (`rag_evals`) | Retrieval precision/recall/faithfulness on a fixed dataset via `/api/v1/rerank-search`; Decisions judges by default | Decision-model calls (batched where possible); requires indexed corpus | Yes |
 | Measure | Human feedback on the same trace objects | You find out whether the judge is right | An endpoint and a UI affordance | Yes |
 | Measure | **Request trajectory in API response** | Structural debugging and eval assertions without Langfuse UI | Slightly larger JSON payloads | Yes, agentic path |
 
@@ -1007,7 +1034,7 @@ The dual-level knowledge graph can be indexed and queried via `dual_search` and 
 - **Verification:** score retrieval confidence before generation, require verifiable citations, and add an LLM judge for answers where being wrong is worse than saying "I don't know."
 - **Failure:** decide the direction each fallback fails in, and make sure your failure handler cannot fail.
 - **Caching:** semantic caching needs a confidence floor and parameter partitioning, or it will serve confidently wrong answers.
-- **Observability:** trace per stage, score production traffic with `live_req_evals` and retrieval quality with `rag_evals`, and put human and model judgements in the same place.
+- **Observability:** trace per stage, score production traffic with `live_req_evals` and retrieval quality with `rag_evals` (Decisions-backed judges by default), and put human and model judgements in the same place.
 - **Trajectory:** register graph execution via LangChain callbacks, return `steps` and `events` on the agentic API response, and use them for troubleshooting and structural evals alongside Langfuse traces.
 - **Text-to-SQL ontology:** version YAML for tables, join edges, and metrics; inject it as the authoritative prompt layer, still introspect live DDL for column truth, and eval execution accuracy on Pagila (`evals/texttosql_evals/`).
 

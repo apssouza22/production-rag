@@ -13,7 +13,7 @@ from src.domain.arxiv_ingestion.service import ArxivIngestionService, get_ingest
 from src.domain.kg.factory import make_kg_indexing_service
 from src.domain.rrf import HybridRrfSearch
 
-from evals.experiments.config import ExperimentSettings
+from evals.experiments.config import ExperimentRunConfig, materialize_experiment_app_settings
 from evals.experiments.schemas import ExperimentIngestionResult, KgIngestionSummary
 
 logger = logging.getLogger(__name__)
@@ -159,16 +159,17 @@ class ExperimentIngestor:
     def __init__(
         self,
         paper_rrf_search: HybridRrfSearch,
-        settings: ExperimentSettings,
+        run_config: ExperimentRunConfig,
         *,
         force: bool = False,
     ) -> None:
-        self._settings = settings
+        self._run_config = run_config
+        settings = run_config.experiment
         self._force = force
         self._pdfs_dir = settings.experiment_pdfs_dir.resolve()
         self._ingestion_name = settings.experiment_ingestion_name
         self._hybrid = HybridChunkIngestor(paper_rrf_search, self._ingestion_name)
-        self._kg = KgGraphIngestor()
+        self._kg = KgGraphIngestor(materialize_experiment_app_settings(run_config))
 
     def run(self) -> ExperimentIngestionResult:
         if not self._pdfs_dir.is_dir():
@@ -193,9 +194,9 @@ class ExperimentIngestor:
 
 def ensure_ingested(
     paper_rrf_search: HybridRrfSearch,
-    settings: ExperimentSettings,
+    run_config: ExperimentRunConfig,
     *,
     force: bool = False,
 ) -> dict[str, object]:
     """Run hybrid chunk ingest and optional KG indexing for local experiment PDFs."""
-    return ExperimentIngestor(paper_rrf_search, settings, force=force).run().model_dump_for_runner()
+    return ExperimentIngestor(paper_rrf_search, run_config, force=force).run().model_dump_for_runner()

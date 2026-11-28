@@ -42,7 +42,7 @@ Configure eval-related variables in the root `.env` (see `.env.example`):
 | `LANGFUSE_PUBLIC_KEY` | Langfuse public key (same project as the RAG API) |
 | `LANGFUSE_SECRET_KEY` | Langfuse secret key |
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com` or `https://us.cloud.langfuse.com` |
-| `EVALUATION_LLM` | Judge model (e.g. `gpt-4o-mini`) |
+| `EVALUATION_LLM` | Judge model (default: `gpt-6-luna`) |
 | `EVALUATION_API_KEY` | API key for the judge LLM (falls back to `OPENAI_API_KEY`) |
 | `EVALUATION_BASE_URL` | OpenAI-compatible endpoint (default: `https://api.openai.com/v1`) |
 | `EVALUATION_SLEEP_TIME` | Seconds to wait between traces (default: `10`) |

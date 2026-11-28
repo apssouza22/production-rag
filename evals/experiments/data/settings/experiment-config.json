@@ -23,9 +23,9 @@
     "rerank_candidate_multiplier": 2
   },
   "experiment": {
-    "evaluation_llm": "gpt-5.6-luna",
+    "evaluation_llm": "gpt-6-luna",
     "evaluation_base_url": "https://api.openai.com/v1",
-    "experiment_judge_backend": "ragas",
+    "experiment_judge_backend": "decisions",
     "experiment_ingestion_name": "evals-experiments-1",
     "experiment_questions_per_paper": 4,
     "experiment_chunks_per_paper": 12,

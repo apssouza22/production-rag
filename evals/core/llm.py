@@ -17,11 +17,10 @@ def make_eval_chat_model(
     base_url: str,
 ) -> BaseChatModel:
     """Create the chat model used for response generation and LLM judges."""
-    return ChatOpenAI(
-        model=model,
-        api_key=api_key,
-        base_url=base_url,
-    )
+    kwargs: dict[str, str] = {"model": model, "base_url": base_url}
+    if api_key:
+        kwargs["api_key"] = api_key
+    return ChatOpenAI(**kwargs)
 
 
 class RagasChatModel(InstructorBaseRagasLLM):
