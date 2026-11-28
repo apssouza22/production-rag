@@ -27,7 +27,7 @@ from evals.experiments.config import ExperimentRunConfig, get_settings, material
 from evals.experiments.dataset import ExperimentDataset
 from evals.experiments.ingestion import ensure_ingested
 from evals.experiments.question_gen import QuestionGenerator
-from evals.rag_evals.config import get_settings as get_rag_eval_settings
+from evals.core.eval_settings import EvalJudgeSettings
 
 logger = logging.getLogger(__name__)
 
@@ -89,16 +89,14 @@ class ExperimentRunner(EvalRunner):
             chat_model=self.chat_model,
             settings=self.settings,
         )
-        rag_eval_settings = get_rag_eval_settings().model_copy(
-            update={"rag_eval_judge_backend": self.settings.experiment_judge_backend}
-        )
+        judge_settings = EvalJudgeSettings.from_experiment(self.settings)
         logger.info(
             "Experiment judge backend: %s (model=%s)",
             self.settings.experiment_judge_backend,
             self.settings.evaluation_llm,
         )
         self.metrics = (
-            metrics if metrics is not None else build_experiment_metrics(self.chat_model, rag_eval_settings)
+            metrics if metrics is not None else build_experiment_metrics(self.chat_model, judge_settings)
         )
         self.evaluator = Evaluator(self.metrics, progress_description="Evaluating experiment samples")
         self.report_publisher = report_publisher or make_file_report_publisher(reports_dir=REPORTS_DIR)

@@ -16,7 +16,7 @@ from evals.core.ragas_metrics import (
 )
 from evals.core.schemas import EvalSample
 from evals.live_req_evals.schemas import ScoreSchema
-from evals.rag_evals.config import RagEvalSettings
+from evals.core.eval_settings import EvalJudgeSettings
 
 
 @pytest.mark.asyncio
@@ -40,7 +40,7 @@ async def test_prompt_metric_scores_sample() -> None:
 
 def test_build_ragas_metrics_returns_concrete_metric_objects() -> None:
     evaluator = Mock()
-    ragas_settings = RagEvalSettings(rag_eval_judge_backend="ragas")
+    ragas_settings = EvalJudgeSettings(judge_backend="ragas")
     with (
         patch("evals.core.ragas_metrics.RagasChatModel", return_value=Mock()),
         patch("evals.core.ragas_metrics.ContextRelevance", return_value=evaluator),
@@ -63,7 +63,7 @@ def test_build_ragas_metrics_returns_concrete_metric_objects() -> None:
 
 
 def test_build_decisions_metrics_returns_concrete_metric_objects() -> None:
-    decisions_settings = RagEvalSettings(rag_eval_judge_backend="decisions", evaluation_api_key="sk-test")
+    decisions_settings = EvalJudgeSettings(judge_backend="decisions", evaluation_api_key="sk-test")
     metrics = build_metrics(Mock(), decisions_settings)
 
     assert [type(metric) for metric in metrics] == [
@@ -79,7 +79,7 @@ def test_build_decisions_metrics_returns_concrete_metric_objects() -> None:
 
 def test_build_experiment_metrics_omits_faithfulness_and_factual_correctness() -> None:
     evaluator = Mock()
-    ragas_settings = RagEvalSettings(rag_eval_judge_backend="ragas")
+    ragas_settings = EvalJudgeSettings(judge_backend="ragas")
     with (
         patch("evals.core.ragas_metrics.RagasChatModel", return_value=Mock()),
         patch("evals.core.ragas_metrics.ContextRelevance", return_value=evaluator),

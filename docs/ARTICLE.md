@@ -56,7 +56,7 @@ flowchart LR
     subgraph ops["Pipelines and observability"]
         AF["Airflow 3<br/>ingestion DAG"]
         LF["Langfuse Cloud<br/>traces + scores"]
-        EV["evals/<br/>live_req_evals + rag_evals"]
+        EV["evals/<br/>live_req_evals + experiments"]
     end
 
     API --> AG
@@ -454,7 +454,7 @@ Each node does one job and returns a state update.
 
 Both layers are toggleable via `enable_citation_validation` and `enable_abstention_judge` in `GraphConfig`. The judge adds one LLM call (~1-3s) on every answered request; citation validation is regex post-processing and costs nothing at runtime.
 
-Guardrail, document grading, and the abstention judge share a **Decisions-first** path (`src/platform/decisions`): each node asks a `Noul` yes/no probability or a `Choice` over a small label set via OpenAI's Decisions API, configured through `DECISIONS_MODEL` (defaulting to `AGENT_MODEL`). Structured chat output remains the fallback when the Decisions backend refuses or errors — the same pattern `rag_evals` uses for judge metrics (§11.2.1). That keeps judgement calls short, keeps them on decision-oriented models where you configure them, and lets golden-set evals exercise the same stack you serve.
+Guardrail, document grading, and the abstention judge share a **Decisions-first** path (`src/platform/decisions`): each node asks a `Noul` yes/no probability or a `Choice` over a small label set via OpenAI's Decisions API, configured through `DECISIONS_MODEL` (defaulting to `AGENT_MODEL`). Structured chat output remains the fallback when the Decisions backend refuses or errors — the same pattern `evals/experiments` uses for retrieval judge metrics (§11.2.1). That keeps judgement calls short, keeps them on decision-oriented models where you configure them, and lets local-PDF evals exercise the same stack you serve.
 
 Now the detail I find most instructive in this whole codebase, because it looks like an inconsistency and isn't. **The two LLM judgement nodes fail in opposite directions.**
 
@@ -521,7 +521,7 @@ The API surfaces the outcome explicitly so clients and evals do not have to infe
 
 `response_status` takes one of four values: `answered`, `abstained_retrieval`, `abstained_citation`, or `abstained_judge`. That distinction matters for dashboards: a spike in `abstained_retrieval` means your index or embeddings need work; a spike in `abstained_judge` means your generator is synthesising beyond what retrieval provides.
 
-Threshold tuning is empirical, not architectural. Start at the defaults above, run `rag_evals` at multiple threshold values, and pick the point on the precision/abstention curve that matches your domain. Higher retrieval thresholds reduce false positives but increase abstention on edge cases; lowering the judge threshold lets more partial answers through. The right values depend on whether a wrong answer or a refused answer is more costly in your product — healthcare and compliance lean toward refusal; research assistants may tolerate more partial answers with the incompleteness note.
+Threshold tuning is empirical, not architectural. Start at the defaults above, run `evals/experiments` at multiple threshold values, and pick the point on the precision/abstention curve that matches your domain. Higher retrieval thresholds reduce false positives but increase abstention on edge cases; lowering the judge threshold lets more partial answers through. The right values depend on whether a wrong answer or a refused answer is more costly in your product — healthcare and compliance lean toward refusal; research assistants may tolerate more partial answers with the incompleteness note.
 
 When the abstention judge's LLM call fails, it defaults to `verdict: partial` at `confidence: 0.5` — below the 0.6 threshold, so the request **fails closed** and abstains. That is the opposite of document grading's fail-open behaviour, and for the same reason as the guardrail: a broken judge that fails open would let ungrounded answers through at exactly the moment you cannot verify them.
 
@@ -772,7 +772,7 @@ The gap worth naming: entries expire on a 6-hour TTL, and nothing invalidates th
 
 ## 11. Observability and the evaluation loop
 
-> **Deep dive:** [Evaluation in the Production RAG Platform](evals.md) — shared `Evaluator` core, normalized `EvalSample`s, unified JSON reports, and all four runners (`live_req_evals`, `rag_evals`, Langfuse experiments, local-PDF `experiments`), plus how to extend metrics and wire CI gates.
+> **Deep dive:** [Evaluation in the Production RAG Platform](evals.md) — shared `Evaluator` core, normalized `EvalSample`s, unified JSON reports, and the main runners (`live_req_evals`, local-PDF `experiments`, `texttosql_evals`), plus how to extend metrics and wire CI gates.
 
 Every request produces a trace with a span per stage: query embedding, search retrieval, prompt construction, generation. Agent requests add a span per node with inputs, outputs, timings and the routing decision. When something goes wrong, you can see which stage was slow and what the grader actually decided, instead of inferring it from log grep archaeology.
 
@@ -798,12 +798,14 @@ flowchart TB
         D --> C
     end
 
-    subgraph golden["Golden-set loop — rag_evals"]
-        Q["rag_evals/queries.json<br/>user_input + reference"] --> RS["POST /api/v1/rerank-search<br/>hybrid + rerank, top_k=5"]
+    subgraph golden["Retrieval loop — evals/experiments"]
+        PDF["Local PDFs<br/>evals/experiments/data/arxiv_pdfs"] --> ING["Ingest → experiment partition"]
+        ING --> Q["generated_queries.json<br/>LLM Q/A from chunks"]
+        Q --> RS["rerank_search_service<br/>in-process hybrid + rerank"]
         RS --> CTX["retrieved_contexts<br/>chunk_text from after_rerank"]
-        CTX --> GEN["Optional response generation<br/>from contexts only"]
-        GEN --> RAG["Retrieval metrics<br/>6 scorers, Decisions judge<br/>(Ragas optional)"]
-        RAG --> H2["JSON report in reports/<br/>evaluation_report_rag_evaluation_*.json"]
+        CTX --> GEN["Response generation<br/>from contexts only"]
+        GEN --> RAG["Retrieval metrics<br/>Decisions or Ragas judges"]
+        RAG --> H2["JSON report in reports/<br/>evaluation_report_experiment_evaluation_*.json"]
     end
 ```
 
@@ -829,32 +831,30 @@ make eval-quick    # or: uv run python -m evals.live_req_evals.main --quick
 
 Scoring production traffic rather than a static test set is what makes this useful for drift detection. Your golden dataset represents the queries you imagined; your traces are the queries you actually got. You want both, but only one of them tells you about the users you have.
 
-### 11.2 Golden-set retrieval scoring (`rag_evals`)
+### 11.2 Local-PDF retrieval scoring (`evals/experiments`)
 
-`rag_evals` scores what you *intended* the retrieval stack to do. For each query in a JSON dataset with a reference answer, it calls the same `/api/v1/rerank-search` endpoint the production stack uses — hybrid search, RRF fusion, Jina reranking — and evaluates the returned `chunk_text` contexts with the same six-metric decomposition Ragas popularized (context relevance through factual correctness). When a query has no pre-written `response`, the harness generates one from the retrieved contexts alone (same grounding instruction as the RAG prompt: answer only from excerpts, say you do not know otherwise).
+`evals/experiments` scores what you *intended* the retrieval stack to do without calling the HTTP API. It ingests PDFs from `evals/experiments/data/arxiv_pdfs/` into a dedicated OpenSearch partition, generates question/reference pairs from indexed chunks, and retrieves through the same in-process `rerank_search_service` the API uses — hybrid search, RRF fusion, Jina reranking. Returned `chunk_text` contexts feed four retrieval-focused metrics (context relevance through context recall). Answers are generated from excerpts only (same grounding instruction as the RAG prompt).
 
-By default the **judges** are not generic chat completions with large structured JSON schemas. They go through OpenAI's **Decisions** API, wired the same way as production guardrail, document grading, and the abstention judge (`RAG_EVAL_JUDGE_BACKEND=decisions`, implemented in `evals/core/judge/` atop `src/platform/decisions`). Set `RAG_EVAL_JUDGE_BACKEND=ragas` when you need byte-for-byte parity with Ragas v2 wrapper behaviour for papers or baselines.
+By default the **judges** are not generic chat completions with large structured JSON schemas. They go through OpenAI's **Decisions** API, wired the same way as production guardrail, document grading, and the abstention judge (`EXPERIMENT_JUDGE_BACKEND=decisions`, implemented in `evals/core/judge/` atop `src/platform/decisions`). Set `EXPERIMENT_JUDGE_BACKEND=ragas` when you need byte-for-byte parity with Ragas v2 wrapper behaviour for papers or baselines.
 
 ```bash
-make rag-eval    # or: uv run python -m evals.rag_evals.main --quick
+make experiment-eval    # or: uv run python -m evals.experiments.main
 ```
 
-Six metrics, split by whether they need a reference answer:
+Four metrics, split by whether they need a reference answer:
 
 | Metric | Reference required | What it measures |
 |---|---|---|
 | `context_relevance` | No | Are retrieved chunks pertinent to the query? |
 | `context_utilization` | No | Are useful chunks ranked above irrelevant ones? (uses generated response) |
-| `faithfulness` | No | Are response claims supported by retrieved contexts? |
 | `context_precision` | Yes | Are relevant chunks ranked above irrelevant ones? (uses reference) |
 | `context_recall` | Yes | How much of the reference answer is covered by retrieved contexts? |
-| `factual_correctness` | Yes | Do response claims match the reference answer? |
 
-The seed dataset in `rag_evals/queries.json` has three CS.AI questions — RAG approaches, transformer long-context reasoning, hallucination reduction. Small on purpose: it is a regression harness, not a benchmark leaderboard. Grow it as you find failure modes in production traces.
+The bundled PDF set is small on purpose: it is a regression harness for comparing retrieval configs, not a benchmark leaderboard. Cached questions live in `evals/experiments/data/generated_queries.json`.
 
 ### 11.2.1 Why Decisions for eval judges
 
-Golden-set evals are judge-heavy. A single query with five retrieved chunks can trigger dozens of LLM calls under a naïve "full chat model + Pydantic schema per verdict" design. That is fine for a one-off notebook; it is the wrong default for a harness you re-run after every retrieval tweak.
+Local-PDF retrieval evals are judge-heavy. A single query with five retrieved chunks can trigger dozens of LLM calls under a naïve "full chat model + Pydantic schema per verdict" design. That is fine for a one-off notebook; it is the wrong default for a harness you re-run after every retrieval tweak.
 
 The Decisions stack attacks **cost** and **wall-clock** on three axes that matter in practice:
 
@@ -868,12 +868,12 @@ The metric *recipes* still follow Ragas semantics (decompose claims, average pre
 
 ```bash
 # .env — default judge stack matches agentic grading
-RAG_EVAL_JUDGE_BACKEND=decisions
+EXPERIMENT_JUDGE_BACKEND=decisions
 EVALUATION_LLM=gpt-6-luna          # judge + generation for eval harness
 # DECISIONS_MODEL=...              # optional override; empty inherits EVALUATION_LLM / AGENT_MODEL
 ```
 
-Local-PDF retrieval experiments use the same pattern via `EXPERIMENT_JUDGE_BACKEND=decisions` (see [evals.md](evals.md)). When you need the old path — reproducing a published Ragas number — switch the backend to `ragas` and accept the extra latency and token spend.
+When you need Ragas v2 parity for a baseline — switch `EXPERIMENT_JUDGE_BACKEND` to `ragas` and accept the extra latency and token spend. See [evals.md](evals.md).
 
 **Baseline on the course local setup** (OpenAI via Bifrost for generation, hybrid + rerank, `top_k=5`, Decisions-backed judges, September 2026):
 
@@ -888,7 +888,7 @@ Local-PDF retrieval experiments use the same pattern via `EXPERIMENT_JUDGE_BACKE
 
 Those numbers are not good, and that is the point. Two of three queries produced "I do not know" despite retrieving five chunks each — retrieval ran, but the small local model refused to synthesise from the excerpts. The third query retrieved on-topic chunks about a user-simulator paper and scored well on faithfulness (1.0) while `factual_correctness` stayed at zero, because the answer discussed the wrong paper relative to the reference. The six-metric harness separated a retrieval miss from a generation miss without anyone reading the traces by hand. That is exactly the decomposition the quality ladder in §14 is built around.
 
-Re-run after any change to chunking, field boosts, contextual retrieval, or reranking. The report lands in `evals/reports/evaluation_report_rag_evaluation_<timestamp>.json` (unified schema v1.0) with per-query breakdowns.
+Re-run after any change to chunking, field boosts, contextual retrieval, or reranking. The report lands in `evals/reports/evaluation_report_experiment_evaluation_<rrf|kg>_<timestamp>.json` (unified schema v1.0) with per-query breakdowns.
 
 ### 11.3 Trajectory assertions and human feedback
 
@@ -986,7 +986,7 @@ The layer-by-layer walk above spreads the quality techniques across eight sectio
 | Generate | Decisions API + structured fallback for judgement nodes | Guardrail, grader, and abstention judge return probabilities/labels without long JSON prose | Decision-model call; falls back to structured chat | Yes |
 | Serve | Semantic cache with 0.90 confidence floor | Latency drops from 15-20s to 50-100ms without serving near-miss answers | Risk of a wrong hit if the threshold is lowered | Yes |
 | Measure | LLM-as-judge on production traces (`live_req_evals`) | You find out whether live traffic got worse | Judge model calls, offline | Yes |
-| Measure | **Golden-set eval** (`rag_evals`) | Retrieval precision/recall/faithfulness on a fixed dataset via `/api/v1/rerank-search`; Decisions judges by default | Decision-model calls (batched where possible); requires indexed corpus | Yes |
+| Measure | **Local-PDF retrieval eval** (`evals/experiments`) | Retrieval precision/recall on auto-generated Q/A over an experiment partition; Decisions judges by default | Decision-model calls (batched where possible); requires OpenSearch + Jina | Yes |
 | Measure | Human feedback on the same trace objects | You find out whether the judge is right | An endpoint and a UI affordance | Yes |
 | Measure | **Request trajectory in API response** | Structural debugging and eval assertions without Langfuse UI | Slightly larger JSON payloads | Yes, agentic path |
 
@@ -994,7 +994,7 @@ Three things are worth reading out of that table.
 
 The techniques are not interchangeable, they compose in a specific direction. Contextual retrieval makes the candidate pool better; over-fetching makes the pool bigger; RRF orders it using two views of relevance; the cross-encoder reorders the top of it accurately; retrieval confidence gates weak results before generation; grading decides whether the whole retrieval round worked; citation validation and the abstention judge catch failures that survive grading. Skipping an early stage cannot be compensated for by a later one, because a reranker can only reorder what retrieval found, and a citation validator can only verify citations against what retrieval returned. This is why "just add a reranker" is such a common disappointment: it is the last retrieval stage, and it inherits every recall failure upstream of it.
 
-The expensive index-time levers are off by default: **contextual retrieval** and the **dual-level KG** (`KG__ENABLED`). Both scale with corpus size and are committed at ingestion—one LLM call per chunk (KG adds entity/relation embedding work on top). Query-time techniques scale with traffic and can be tuned per request. That asymmetry is deliberate. Getting contextual retrieval or KG extraction wrong means re-running index jobs, which is the argument for keeping them behind flags and enabling them after `rag_evals` (or KG-specific debug traces) can show whether quality moved enough to justify the cost.
+The expensive index-time levers are off by default: **contextual retrieval** and the **dual-level KG** (`KG__ENABLED`). Both scale with corpus size and are committed at ingestion—one LLM call per chunk (KG adds entity/relation embedding work on top). Query-time techniques scale with traffic and can be tuned per request. That asymmetry is deliberate. Getting contextual retrieval or KG extraction wrong means re-running index jobs, which is the argument for keeping them behind flags and enabling them after `evals/experiments` (or KG-specific debug traces) can show whether quality moved enough to justify the cost.
 
 Most of these are cheap. Field boosts, the asymmetric embedding task, the analyzer configuration, prompt trimming and the abstract-duplicate filter cost nothing at runtime and are pure configuration. They are also the ones most likely to be skipped, because none of them are interesting enough to write a blog post about. The expensive techniques get the attention; the free ones get the results.
 
@@ -1034,7 +1034,7 @@ The dual-level knowledge graph can be indexed and queried via `dual_search` and 
 - **Verification:** score retrieval confidence before generation, require verifiable citations, and add an LLM judge for answers where being wrong is worse than saying "I don't know."
 - **Failure:** decide the direction each fallback fails in, and make sure your failure handler cannot fail.
 - **Caching:** semantic caching needs a confidence floor and parameter partitioning, or it will serve confidently wrong answers.
-- **Observability:** trace per stage, score production traffic with `live_req_evals` and retrieval quality with `rag_evals` (Decisions-backed judges by default), and put human and model judgements in the same place.
+- **Observability:** trace per stage, score production traffic with `live_req_evals` and retrieval quality with `evals/experiments` (Decisions-backed judges by default), and put human and model judgements in the same place.
 - **Trajectory:** register graph execution via LangChain callbacks, return `steps` and `events` on the agentic API response, and use them for troubleshooting and structural evals alongside Langfuse traces.
 - **Text-to-SQL ontology:** version YAML for tables, join edges, and metrics; inject it as the authoritative prompt layer, still introspect live DDL for column truth, and eval execution accuracy on Pagila (`evals/texttosql_evals/`).
 

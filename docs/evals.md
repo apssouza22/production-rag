@@ -13,8 +13,7 @@ Production RAG fails in different ways at different layers. Retrieval can miss t
 This codebase treats evaluation as **infrastructure**, not a one-off script:
 
 - **Production traffic** (`live_req_evals`) — score real Langfuse traces so you notice drift in what users actually ask.
-- **Golden retrieval** (`rag_evals`) — score a fixed dataset against the same `/api/v1/rerank-search` path the stack uses in production, decomposing retrieval vs generation with [Ragas](https://docs.ragas.io/).
-- **Isolated experiments** (`evals/experiments`) — ingest a small PDF corpus into a dedicated OpenSearch partition, auto-generate questions, and compare retrieval configs without touching production data.
+- **Local-PDF retrieval eval** (`evals/experiments`) — ingest a small arXiv corpus into a dedicated OpenSearch partition, auto-generate questions, retrieve in-process, and compare retrieval configs with [Ragas](https://docs.ragas.io/) or Decisions judges.
 - **Text-to-SQL golden set** (`texttosql_evals`) — execution accuracy of `TextToSQLService` against Pagila reference SQL.
 - **Teaching hook** (`example_eval`) — same core loop with no API keys.
 
@@ -38,34 +37,26 @@ flowchart TB
 
     subgraph runners["Runners (EvalRunner)"]
         TR["live_req_evals<br/>TraceEvaluationRunner"]
-        RR["rag_evals<br/>RagEvaluationRunner"]
-        LE["rag_evals<br/>LangfuseExperimentRunner"]
         EX["experiments<br/>ExperimentRunner"]
         EE["example_eval"]
     end
 
     subgraph sources["Data sources"]
         LF[("Langfuse traces<br/>last 24h, unscored")]
-        JSON["queries.json / hosted dataset"]
         PDF["Local PDFs + generated_queries.json"]
         INLINE["Inline samples"]
     end
 
     subgraph sinks["Outputs"]
         SC["Langfuse create_score"]
-        EXP["Langfuse experiment run"]
         FILE["evals/reports/*.json"]
     end
 
     LF --> TR
-    JSON --> RR
-    JSON --> LE
     PDF --> EX
     INLINE --> EE
 
     TR --> DS
-    RR --> DS
-    LE --> DS
     EX --> DS
     EE --> DS
 
@@ -74,7 +65,6 @@ flowchart TB
     BR --> RP
     RP --> FILE
     TR --> SC
-    LE --> EXP
 ```
 
 **Design rule:** `Evaluator` never knows about Langfuse, Ragas, or file paths. Runners wire datasets, metrics, integrations (`MetricResultHandler`), and reporting.
@@ -131,7 +121,7 @@ Two built-in patterns:
 | Pattern | Class | Used by |
 |--------|--------|---------|
 | LLM judge from markdown prompt | `PromptMetric` | `live_req_evals` |
-| Callable / Ragas wrapper | `MetricDefinition` or custom `Metric` subclasses | `example_eval`, `rag_evals` |
+| Callable / Ragas wrapper | `MetricDefinition` or custom `Metric` subclasses | `example_eval`, `experiments` |
 
 `PromptMetric` uses structured output (`ScoreSchema`: 0–1 score + one-sentence reasoning) with retries and backoff.
 
@@ -170,7 +160,7 @@ Optional `MetricResultHandler` hooks run **per metric result** — for example `
 
 Local-PDF experiment runs use `evaluation_report_experiment_evaluation_<rrf|kg>_<timestamp>.json` and set `metadata.retrieval.retrieval_mode` from `experiment.retrieval_mode` in settings.
 
-Run types include `trace_evaluation`, `rag_evaluation`, `experiment_evaluation`, and `example_evaluation`. Pass `--no-report` or `make_report_publisher(enabled=False)` to skip disk output.
+Run types include `trace_evaluation`, `experiment_evaluation`, and `example_evaluation`. Pass `--no-report` or `make_report_publisher(enabled=False)` to skip disk output.
 
 ### 3.5 Runner contract
 
@@ -205,7 +195,7 @@ Prompts live as **markdown files** in `evals/live_req_evals/metrics/prompts/`. `
 
 Default metrics: `relevancy`, `helpfulness`, `conciseness`, `hallucination`, `toxicity`.
 
-Each metric judges **input + generation only** (no retrieved contexts in the prompt unless you extend the prompt text). That matches the trace payload, which often omits chunk text at the top level. For retrieval-aware judging, use `rag_evals` or enrich traces in the API.
+Each metric judges **input + generation only** (no retrieved contexts in the prompt unless you extend the prompt text). That matches the trace payload, which often omits chunk text at the top level. For retrieval-aware judging, use `evals/experiments` or enrich traces in the API.
 
 ### 4.3 Langfuse write-back
 
@@ -238,66 +228,7 @@ Requires Langfuse keys aligned with the running API and an OpenAI-compatible jud
 
 ---
 
-## 5. Golden-set RAG scoring (`rag_evals`)
-
-**Question answered:** “Did chunking, boosts, contextual retrieval, or reranking change retrieval quality?”
-
-### 5.1 Pipeline per query
-
-1. Load `user_input` + `reference` (+ optional `response`) from JSON.
-2. `RerankSearchClient` calls **`POST /api/v1/rerank-search`** with the same hybrid + rerank flags as production (`RAG_EVAL_*` settings).
-3. Contexts are **`chunk_text`** from the post-rerank list (not contextualized embedding text — generation sees what the agent sees).
-4. If `response` is missing and `RAG_EVAL_GENERATE_RESPONSES=true`, the harness generates an answer with the same grounding instruction as production RAG: excerpts only, admit ignorance when unsupported.
-5. Six retrieval metrics run through `evals/core/ragas_metrics.py`. Default judges use `src/platform/decisions` (`RAG_EVAL_JUDGE_BACKEND=decisions`); `ragas` keeps the Ragas v2 wrappers for comparison.
-
-### 5.2 Metric decomposition
-
-| Metric | Needs reference | What it isolates |
-|--------|-----------------|------------------|
-| `context_relevance` | No | Are chunks about the question? |
-| `context_utilization` | No | Ranking quality vs generated answer |
-| `faithfulness` | No | Is the answer supported by chunks? |
-| `context_precision` | Yes | Relevant chunks ranked high vs reference |
-| `context_recall` | Yes | Reference covered by chunks |
-| `factual_correctness` | Yes | Answer claims vs reference |
-
-Low `context_recall` with high `faithfulness` usually means **retrieval miss, honest generation**. High faithfulness with zero `factual_correctness` often means **grounded but wrong paper** — a pattern the seed dataset in `evals/rag_evals/queries.json` is designed to surface.
-
-Re-run after any retrieval or index-time change. Treat absolute scores as directional; the seed set is a **regression harness**, not a leaderboard.
-
-### 5.3 Commands
-
-```bash
-make rag-eval
-make rag-eval-no-report
-uv run python -m evals.rag_evals.main --quick
-```
-
-Requires the API stack up, indexed corpus, and judge API key.
-
----
-
-## 6. Langfuse experiments (`rag_evals --langfuse-experiment`)
-
-**Question answered:** “Can I compare two retrieval configs side-by-side in Langfuse?”
-
-The experiment runner reuses the same retrieval + Ragas scoring but orchestrates through the [Langfuse experiments SDK](https://langfuse.com/docs/evaluation/experiments/experiments-via-sdk):
-
-- **Local dataset:** items from `RAG_EVAL_DATASET_PATH` (`input` = query, `expected_output` = reference).
-- **Hosted dataset:** set `RAG_EVAL_LANGFUSE_DATASET` to a Langfuse dataset name.
-
-Each item becomes a traced task; Ragas scores attach to the experiment run for UI comparison. The runner still adapts results into `EvaluationResponse` and can emit the unified local JSON report unless `--no-report`.
-
-```bash
-make rag-eval-experiment
-uv run python -m evals.rag_evals.main --langfuse-experiment --quick
-```
-
-Configure `RAG_EVAL_EXPERIMENT_NAME`, `RAG_EVAL_MAX_CONCURRENCY`, etc. (see `evals/README.md`).
-
----
-
-## 7. Local-PDF experiment (`evals/experiments`)
+## 5. Local-PDF retrieval evaluation (`evals/experiments`)
 
 **Question answered:** “Can I tune retrieval on a tiny corpus without the HTTP API or production index?”
 
@@ -307,7 +238,18 @@ This runner is **self-contained**:
 2. **Conditional ingest** — if OpenSearch already has chunks for that partition, skip; else `ExperimentIngestor` in `evals/experiments/ingestion.py` ingests local PDFs under `evals/experiments/data/arxiv_pdfs/` (metadata from arXiv by filename stem) through parse → Postgres → `index_papers_hybrid`. `make experiment-eval-fresh` forces re-indexing.
 3. **Question generation** — LLM writes Q/A pairs from indexed chunks; cached to `evals/experiments/data/generated_queries.json`.
 4. **In-process retrieval** — `make_rerank_search_service()` in `src/domain/search/factory.py` (no HTTP).
-5. **Retrieval-focused Ragas metrics** — `context_relevance`, `context_utilization`, `context_precision`, and `context_recall` (no `faithfulness` or `factual_correctness`; see §5).
+5. **Retrieval-focused metrics** — `context_relevance`, `context_utilization`, `context_precision`, and `context_recall` via `evals/core/ragas_metrics.py` (`EXPERIMENT_JUDGE_BACKEND=decisions` matches production grading; `ragas` keeps Ragas v2 wrappers).
+
+### 5.1 Metric decomposition
+
+| Metric | Needs reference | What it isolates |
+|--------|-----------------|------------------|
+| `context_relevance` | No | Are chunks about the question? |
+| `context_utilization` | No | Ranking quality vs generated answer |
+| `context_precision` | Yes | Relevant chunks ranked high vs reference |
+| `context_recall` | Yes | Reference covered by chunks |
+
+Low `context_recall` with strong `context_relevance` usually means **retrieval miss** on the right topic. Re-run after chunking, boosts, contextual retrieval, reranking, or KG toggles. Treat absolute scores as directional; compare runs on the same cached question set.
 
 Settings merge from `evals/experiments/data/settings/experiment-config.json` (chunking, parser, query knobs) with env overrides. Use alternate JSON via `--settings` or `make experiment-eval EXPERIMENT_SETTINGS=...`.
 
@@ -320,7 +262,7 @@ make experiment-eval-fresh   # --force-ingest; cached questions are reused unles
 
 ---
 
-## 8. Text-to-SQL execution accuracy (`texttosql_evals`)
+## 6. Text-to-SQL execution accuracy (`texttosql_evals`)
 
 **Question answered:** “Does the text-to-SQL agent return the right rows on Pagila?”
 
@@ -331,7 +273,7 @@ Pipeline per question:
 3. `DatasetBuilder` calls `ask()`, takes the **last** entry in `sql_queries`, and executes both gold and agent SQL read-only through `SqlResultExecutor`.
 4. `execution_accuracy` scores `1.0` when normalized result strings match.
 
-Unlike `rag_evals`, this runner does **not** call the HTTP API; it shares the same PostgreSQL URL as production text-to-SQL (`TEXT_TO_SQL__DATABASE_URL`).
+This runner does **not** call the HTTP API; it shares the same PostgreSQL URL as production text-to-SQL (`TEXT_TO_SQL__DATABASE_URL`).
 
 ```bash
 make texttosql-eval
@@ -342,7 +284,7 @@ Requires Pagila, agent LLM credentials, and a dataset at `TEXT_TO_SQL_EVAL_DATAS
 
 ---
 
-## 9. Minimal example (`example_eval`)
+## 7. Minimal example (`example_eval`)
 
 ```bash
 uv run python -m evals.example_eval.main
@@ -358,27 +300,27 @@ No Langfuse, Ragas, or network. Useful when extending the core or teaching the r
 
 ---
 
-## 10. How evals connect to the rest of the system
+## 8. How evals connect to the rest of the system
 
-### 10.1 Trajectory and structural assertions
+### 8.1 Trajectory and structural assertions
 
 Agentic responses include a **trajectory** (`steps`, `events`, `summary`) — see [§7.2 in ARTICLE.md](ARTICLE.md). Langfuse traces capture spans; trajectory captures **graph shape** in the HTTP payload.
 
-Use trajectory for cheap structural tests (`tool:retrieve_papers` present, retrieve count ≤ 2). Use `live_req_evals` for semantic quality on production text. Use `rag_evals` when you change anything upstream of generation.
+Use trajectory for cheap structural tests (`tool:retrieve_papers` present, retrieve count ≤ 2). Use `live_req_evals` for semantic quality on production text. Use `evals/experiments` when you change anything upstream of generation.
 
 Confidence-aware fields (`response_status`, `retrieval_confidence`, `abstention_reason`) support fixtures that assert **refusal behaviour**, not just answer prose — see [§11.3 in ARTICLE.md](ARTICLE.md).
 
-### 10.2 Quality ladder
+### 8.2 Quality ladder
 
-[§14 of ARTICLE.md](ARTICLE.md#14-the-quality-ladder-every-lever-and-what-it-costs) lists index-time and query-time levers in pipeline order. **`rag_evals` is the feedback loop for that table’s retrieval rows** — especially `context_recall` before enabling expensive index-time contextual retrieval.
+[§14 of ARTICLE.md](ARTICLE.md#14-the-quality-ladder-every-lever-and-what-it-costs) lists index-time and query-time levers in pipeline order. **`evals/experiments` is the feedback loop for that table’s retrieval rows** — especially `context_recall` before enabling expensive index-time contextual retrieval.
 
-### 10.3 What is still missing
+### 8.3 What is still missing
 
-Scores are computed and stored, but **nothing fails CI or blocks deploy** on regression yet. The architecture article calls that out explicitly. Wiring `make rag-eval` (or a subset) into CI with thresholds on `metrics_summary` is the natural next step.
+Scores are computed and stored, but **nothing fails CI or blocks deploy** on regression yet. The architecture article calls that out explicitly. Wiring `make experiment-eval` (or a subset) into CI with thresholds on `metrics_summary` is the natural next step.
 
 ---
 
-## 11. Extending the framework
+## 9. Extending the framework
 
 ### Add a trace metric
 
@@ -412,24 +354,23 @@ uv run pytest tests/evals/ -q
 
 ---
 
-## 12. Configuration quick reference
+## 10. Configuration quick reference
 
 | Concern | Primary env vars / files |
 |--------|---------------------------|
 | Judge LLM | `EVALUATION_LLM`, `EVALUATION_API_KEY`, `EVALUATION_BASE_URL`, `EVALUATION_SLEEP_TIME` |
 | Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` |
-| RAG API eval | `RAG_API_BASE_URL`, `RAG_EVAL_DATASET_PATH`, `RAG_EVAL_TOP_K`, `RAG_EVAL_USE_HYBRID`, `RAG_EVAL_RERANK_ENABLED` |
-| Experiments | `experiment-config.json`, `EXPERIMENT_INGESTION_NAME`, `EXPERIMENT_PDFS_DIR`, … |
+| Retrieval experiments | `experiment-config.json`, `EXPERIMENT_INGESTION_NAME`, `EXPERIMENT_JUDGE_BACKEND`, … |
 | Text-to-SQL eval | `TEXT_TO_SQL_EVAL_DATASET_PATH`, `TEXT_TO_SQL__DATABASE_URL`, `OPENAI_API_KEY` |
 
 Full tables: [`evals/README.md`](../evals/README.md) and `.env.example`.
 
 ---
 
-## 13. Mental model
+## 11. Mental model
 
 - **Traces** tell you *what happened*; **evals** tell you *whether it was good*.
-- **Two loops** because imagined queries (`queries.json`) and real queries (Langfuse) diverge — you need both.
+- **Two loops** because auto-generated experiment questions and real Langfuse traffic diverge — you need both.
 - **One core** so a new integration (CI gate, notebook, experiment UI) does not fork the metric loop again.
 - **Reports with schema version** so you can diff runs in git or a dashboard without parsing ad hoc logs.
 

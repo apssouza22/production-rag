@@ -4,9 +4,8 @@ Evaluation frameworks for the API, integrated with the main project. For archite
 
 - **example_eval** — minimal, dependency-free example using the shared eval infrastructure
 - **live_req_evals** — scores Langfuse traces with LLM-as-judge metrics
-- **rag_evals** — Ragas retrieval evaluation using contexts from `rerank_search_service.search`
 - **texttosql_evals** — execution-accuracy evaluation for `TextToSQLService` against Pagila gold SQL
-- **experiments** — self-contained experiment: ingests local PDFs, generates its own question set, then scores retrieval with Ragas
+- **experiments** — self-contained retrieval eval: ingests local PDFs, generates its own question set, retrieves in-process, and scores with Ragas or Decisions judges
 
 Evals share the root virtualenv and `.env` file. Import from `src` the same way tests do (e.g. `from src.domain.search.factory import make_rerank_search_service`), and use the `evals.*` package namespace for eval code (e.g. `from evals.live_req_evals.config import get_settings`).
 
@@ -77,97 +76,6 @@ Metric prompts live in `evals/live_req_evals/metrics/prompts/`. Add a new `.md` 
 
 Reports are written to `evals/reports/`.
 
-## RAG retrieval evaluation (`rag_evals`)
-
-Evaluates retrieval and response quality with LLM judges. By default (`RAG_EVAL_JUDGE_BACKEND=decisions`) metrics use the same OpenAI Decisions stack as production agentic grading; set `RAG_EVAL_JUDGE_BACKEND=ragas` to use Ragas v2 wrappers instead. For each query, contexts are fetched from `/api/v1/rerank-search`.
-
-### Prerequisites
-
-1. The main RAG API stack is running (`make start` from the repo root)
-2. OpenSearch is indexed with papers
-3. An OpenAI API key for judge metrics (`EVALUATION_API_KEY` or `OPENAI_API_KEY`)
-
-### Metrics
-
-| Metric | Reference required | Description |
-|--------|-------------------|-------------|
-| `context_relevance` | No | Whether retrieved contexts are pertinent to the query |
-| `context_utilization` | No | Context precision without reference (uses generated response) |
-| `faithfulness` | No | Whether the response is supported by retrieved contexts |
-| `context_precision` | Yes | Whether relevant chunks are ranked above irrelevant ones |
-| `context_recall` | Yes | How much of the reference answer is covered by retrieved contexts |
-| `factual_correctness` | Yes | Whether response claims match the reference answer |
-
-### Configuration
-
-| Variable | Description |
-|----------|-------------|
-| `RAG_API_BASE_URL` | RAG API base URL (default: `http://localhost:8000`) |
-| `RAG_EVAL_DATASET_PATH` | JSON file with queries (default: `evals/rag_evals/queries.json`) |
-| `RAG_EVAL_TOP_K` | Documents to retrieve per query (default: `5`) |
-| `RAG_EVAL_USE_HYBRID` | Use hybrid search (default: `true`) |
-| `RAG_EVAL_RERANK_ENABLED` | Enable Jina reranking (default: `true`) |
-| `RAG_EVAL_GENERATE_RESPONSES` | Generate answers when omitted from dataset (default: `true`) |
-| `RAG_EVAL_JUDGE_BACKEND` | `decisions` (default) or `ragas` for judge implementation |
-
-Dataset format:
-
-```json
-[
-  {
-    "user_input": "What is RAG?",
-    "reference": "Retrieval augmented generation combines search with LLM generation."
-  },
-  {
-    "user_input": "How does hybrid search work?",
-    "reference": "Hybrid search combines BM25 keyword search with vector similarity.",
-    "response": "Optional pre-generated answer for response-based metrics."
-  }
-]
-```
-
-`reference` is required. `response` is optional and generated from retrieved contexts when omitted.
-
-### Usage
-
-```bash
-make rag-eval
-make rag-eval-no-report
-uv run python -m evals.rag_evals.main --quick
-```
-
-Reports use the unified schema described below.
-
-### Langfuse Experiments (`rag_evals` + Langfuse SDK)
-
-Runs the same retrieval + Ragas pipeline through [Langfuse experiments](https://langfuse.com/docs/evaluation/experiments/experiments-via-sdk). Each dataset item becomes a traced task execution with Ragas scores attached in Langfuse for comparison across runs.
-
-**Prerequisites:** `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_HOST` in the root `.env` (same project as production traces).
-
-| Variable | Description |
-|----------|-------------|
-| `RAG_EVAL_EXPERIMENT_NAME` | Experiment name in Langfuse (default: `rag-retrieval-eval`) |
-| `RAG_EVAL_EXPERIMENT_DESCRIPTION` | Optional experiment description |
-| `RAG_EVAL_LANGFUSE_DATASET` | Optional hosted Langfuse dataset name; when set, skips the local JSON file |
-| `RAG_EVAL_MAX_CONCURRENCY` | Concurrent items processed by the experiment runner (default: `3`) |
-
-**Local dataset** (default): items are built from `RAG_EVAL_DATASET_PATH` with `input` = query and `expected_output` = reference.
-
-**Hosted Langfuse dataset**: create a dataset in Langfuse where each item has:
-
-- `input`: the question string (or `{"user_input": "..."}`)
-- `expected_output`: the reference answer
-- optional `metadata.response`: pre-generated answer to skip response generation
-
-```bash
-make rag-eval-experiment
-make rag-eval-experiment-no-report
-uv run python -m evals.rag_evals.main --langfuse-experiment --quick
-uv run python -m evals.rag_evals.main --langfuse-experiment --dataset-name my-rag-eval-set
-```
-
-Local summaries use the unified report schema. When using a hosted dataset, Langfuse also provides a dataset run URL for side-by-side comparison in the UI.
-
 ## Text-to-SQL execution accuracy (`texttosql_evals`)
 
 Evaluates whether `TextToSQLService` returns the same SQL **result rows** as reference queries on the Pagila sample database. For each item, the harness calls `make_text_to_sql_service()` in-process, executes the agent’s last SQL query and the gold `reference_sql`, and scores deterministic `execution_accuracy`.
@@ -210,15 +118,15 @@ uv run python -m evals.texttosql_evals.main --quick
 
 Reports use `run_type` `texttosql_evaluation` in the unified schema.
 
-## Local-PDF Experiment (`experiments`)
+## Local-PDF retrieval evaluation (`experiments`)
 
-A single command that takes the PDFs in `evals/experiments/data/arxiv_pdfs/` from raw files to Ragas scores. Unlike `rag_evals`, it does not need the API running — it builds the retrieval stack in-process and brings its own corpus and question set.
+A single command that takes the PDFs in `evals/experiments/data/arxiv_pdfs/` from raw files to retrieval metric scores. It does not need the HTTP API — it builds the same `rerank_search_service` stack in-process and brings its own corpus and question set.
 
 1. Counts chunks in OpenSearch for the experiment's ingestion partition. If any exist, ingestion is skipped.
 2. Otherwise `ExperimentIngestor` (`evals/experiments/ingestion.py`) loads metadata for local PDFs via `ArxivIngestionService`, then runs `parse_pdfs_to_markdown` → `persist_papers` → `index_papers_hybrid` for the experiment `ingestion_name`. Use `make experiment-eval-fresh` (or `--force-ingest`) to re-index when chunks already exist.
 3. Generates question/reference pairs from the indexed chunks with the judge model and caches them to `evals/experiments/generated_queries.json`.
 4. For each question, retrieves contexts with `rerank_search_service.search` and generates an answer from those contexts.
-5. Scores every sample with retrieval-focused metrics (`context_relevance`, `context_utilization`, `context_precision`, `context_recall`) and writes a unified report. Judge implementation is `EXPERIMENT_JUDGE_BACKEND` (`ragas` default, or `decisions`), not `RAG_EVAL_JUDGE_BACKEND`.
+5. Scores every sample with retrieval-focused metrics (`context_relevance`, `context_utilization`, `context_precision`, `context_recall`) and writes a unified report. Judge implementation is `EXPERIMENT_JUDGE_BACKEND` (`decisions` recommended to match production grading; `ragas` for Ragas v2 parity).
 
 Everything is scoped to a dedicated ingestion partition (default `evals-experiments`), which the CLI exports as `OPENSEARCH__INGESTION_NAME` so indexing and retrieval filter on the same value. Experiment chunks therefore stay out of your production or dev partitions.
 
@@ -260,7 +168,7 @@ Environment variables still override individual fields when set:
 | `EXPERIMENT_CHUNKS_PER_PAPER` | Chunks shown to the generator per paper (default: `12`) |
 | `EXPERIMENT_TOP_K` | Contexts retrieved per query (default: `5`) |
 | `EXPERIMENT_RETRIEVAL_MODE` | `rrf` (hybrid + optional Jina rerank) or `kg` (dual-level graph retrieval; requires `KG__ENABLED=true`) |
-| `EXPERIMENT_JUDGE_BACKEND` | `ragas` (default) or `decisions` for the four retrieval judges |
+| `EXPERIMENT_JUDGE_BACKEND` | `decisions` (recommended) or `ragas` for the four retrieval judges |
 
 ### Usage
 

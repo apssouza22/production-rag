@@ -165,8 +165,8 @@ make stop          # Stop services
 | `make eval-quick` | Score Langfuse traces with default settings |
 | `make eval` | Interactive Langfuse trace evaluation |
 | `make eval-no-report` | Run without writing a JSON report |
-| `make rag-eval` | Run Ragas retrieval evaluation |
-| `make rag-eval-no-report` | Ragas eval without JSON report |
+| `make experiment-eval` | Ingest local PDFs (if needed) and run retrieval Ragas experiment |
+| `make experiment-eval-fresh` | Same with forced re-ingestion |
 
 #### **Direct Commands** (Alternative)
 ```bash
