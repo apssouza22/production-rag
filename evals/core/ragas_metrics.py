@@ -23,7 +23,7 @@ from evals.core.judge.scorers import (
 from evals.core.llm import RagasChatModel
 from evals.core.metrics import Metric, SampleField
 from evals.core.schemas import EvalSample, MetricResult
-from evals.rag_evals.config import RagEvalSettings, get_settings
+from evals.core.eval_settings import EvalJudgeSettings, get_eval_judge_settings
 
 JudgeBackend = Literal["decisions", "ragas"]
 
@@ -250,7 +250,7 @@ def _build_ragas_metrics(chat_model: BaseChatModel) -> list[Metric]:
     ]
 
 
-def _build_decisions_metrics(settings: RagEvalSettings, chat_model: BaseChatModel) -> list[Metric]:
+def _build_decisions_metrics(settings: EvalJudgeSettings, chat_model: BaseChatModel) -> list[Metric]:
     engine = EvalJudgeEngine(settings, chat_model)
     backend: JudgeBackend = "decisions"
     return [
@@ -265,18 +265,18 @@ def _build_decisions_metrics(settings: RagEvalSettings, chat_model: BaseChatMode
 
 def build_metrics(
     chat_model: BaseChatModel,
-    settings: RagEvalSettings | None = None,
+    settings: EvalJudgeSettings | None = None,
 ) -> list[Metric]:
     """Create RAG eval metrics using the configured judge backend."""
-    resolved = settings or get_settings()
-    if resolved.rag_eval_judge_backend == "ragas":
+    resolved = settings or get_eval_judge_settings()
+    if resolved.judge_backend == "ragas":
         return _build_ragas_metrics(chat_model)
     return _build_decisions_metrics(resolved, chat_model)
 
 
 def build_experiment_metrics(
     chat_model: BaseChatModel,
-    settings: RagEvalSettings | None = None,
+    settings: EvalJudgeSettings | None = None,
 ) -> list[Metric]:
     """Retrieval-focused metrics for local-PDF experiments."""
     return [metric for metric in build_metrics(chat_model, settings) if metric.name not in _EXPERIMENT_EXCLUDED_METRICS]

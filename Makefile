@@ -1,5 +1,5 @@
 .PHONY: help start stop restart status logs health setup format lint test test-cov clean pagila-db \
-	eval eval-quick eval-no-report rag-eval rag-eval-no-report texttosql-eval texttosql-eval-no-report \
+	eval eval-quick eval-no-report texttosql-eval texttosql-eval-no-report \
 	experiment-eval experiment-eval-fresh kg-index
 
 # Default target
@@ -61,18 +61,6 @@ eval-quick: ## Run Langfuse trace evaluation with defaults
 
 eval-no-report: ## Run Langfuse trace evaluation without JSON report
 	uv run python -m evals.live_req_evals.main --no-report
-
-rag-eval: ## Run Ragas retrieval evaluation
-	uv run python -m evals.rag_evals.main --quick
-
-rag-eval-no-report: ## Run Ragas retrieval evaluation without JSON report
-	uv run python -m evals.rag_evals.main --quick --no-report
-
-rag-eval-experiment: ## Run Ragas eval as a Langfuse experiment
-	uv run python -m evals.rag_evals.main --langfuse-experiment --quick
-
-rag-eval-experiment-no-report: ## Run Langfuse experiment without local JSON report
-	uv run python -m evals.rag_evals.main --langfuse-experiment --quick --no-report
 
 texttosql-eval: ## Run text-to-SQL execution-accuracy evaluation (Pagila + OpenAI)
 	uv run python -m evals.texttosql_evals.main --quick

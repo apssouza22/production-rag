@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from src.platform.decisions import DecisionsClient
 
 from evals.core.decisions import make_eval_decisions_client
-from evals.rag_evals.config import RagEvalSettings
+from evals.core.eval_settings import EvalJudgeSettings
 
 from .prompts import RELEVANCE_LEVEL_CRITERIA, RELEVANCE_LEVEL_TO_RATING
 
@@ -26,7 +26,7 @@ class EvalJudgeEngine:
 
     def __init__(
         self,
-        settings: RagEvalSettings,
+        settings: EvalJudgeSettings,
         chat_model: BaseChatModel,
         *,
         decisions: DecisionsClient | None = None,
@@ -34,7 +34,7 @@ class EvalJudgeEngine:
         self._settings = settings
         self._chat_model = chat_model
         self._decisions = decisions or make_eval_decisions_client(settings)
-        self._semaphore = asyncio.Semaphore(settings.rag_eval_max_concurrency)
+        self._semaphore = asyncio.Semaphore(settings.max_concurrency)
 
     async def noul_verdict(self, state: str, instructions: str, *, question_id: str = "verdict") -> int:
         """Return binary 0/1 from a Noul probability."""
