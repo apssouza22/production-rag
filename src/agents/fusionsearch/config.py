@@ -28,7 +28,6 @@ class GraphConfig(BaseModel):
     retrieval_confidence_threshold: float = 0.35
     min_document_score: float = 0.25
     abstention_judge_threshold: float = 0.6
-    enable_citation_validation: bool = True
     enable_abstention_judge: bool = True
     model: str = "gpt-6-luna"
     temperature: float = 0.0

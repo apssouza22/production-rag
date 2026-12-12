@@ -452,7 +452,7 @@ Each node does one job and returns a state update.
 1. **Citation validation** — the answer must cite retrieved sources as `[Source: <paper title>]` or by arXiv ID. Every citation is verified against the `relevant_sources` set populated at retrieval time. If the model appropriately declines (`"I don't have sufficient information…"`), citation validation is skipped — a correct refusal should not fail for lacking citations.
 2. **LLM abstention judge** — a second structured LLM call scores whether the answer is `supported`, `partial`, or `unsupported` relative to the retrieved context, with a confidence between 0 and 1. Unsupported answers, or supported answers below `abstention_judge_threshold` (default `0.6`), are replaced with an abstention message. `partial` verdicts pass through with an explicit incompleteness note appended.
 
-Both layers are toggleable via `enable_citation_validation` and `enable_abstention_judge` in `GraphConfig`. The judge adds one LLM call (~1-3s) on every answered request; citation validation is regex post-processing and costs nothing at runtime.
+Citation validation always runs on non-refusal answers. The LLM abstention judge is toggleable via `enable_abstention_judge` in `GraphConfig`. The judge adds one LLM call (~1-3s) on every answered request; citation validation is regex post-processing and costs nothing at runtime.
 
 Guardrail, document grading, and the abstention judge share a **Decisions-first** path (`src/platform/decisions`): each node asks a `Noul` yes/no probability or a `Choice` over a small label set via OpenAI's Decisions API, configured through `DECISIONS_MODEL` (defaulting to `AGENT_MODEL`). Structured chat output remains the fallback when the Decisions backend refuses or errors — the same pattern `evals/experiments` uses for retrieval judge metrics (§11.2.1). That keeps judgement calls short, keeps them on decision-oriented models where you configure them, and lets local-PDF evals exercise the same stack you serve.
 
@@ -493,7 +493,6 @@ The implementation lives in `src/agents/fusionsearch/confidence.py` and `src/age
 retrieval_confidence_threshold: float = 0.35   # aggregate gate
 min_document_score: float = 0.25               # per-chunk floor
 abstention_judge_threshold: float = 0.6      # judge confidence floor
-enable_citation_validation: bool = True
 enable_abstention_judge: bool = True
 ```
 

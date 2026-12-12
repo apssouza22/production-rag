@@ -443,14 +443,13 @@ class AgenticRAGGraph:
                 "query": question,
                 "context_length": len(context),
                 "sources_count": len(relevant_sources),
-                "enable_citation_validation": self.config.enable_citation_validation,
                 "enable_abstention_judge": self.config.enable_abstention_judge,
             },
             {"node": "validate_answer", "model": self.model_name},
         )
 
         citation_result = None
-        if self.config.enable_citation_validation and not answer_indicates_insufficient_information(answer):
+        if not answer_indicates_insufficient_information(answer):
             citation_result = validate_citations(answer, relevant_sources)
             if not citation_result.is_trustworthy:
                 if span:

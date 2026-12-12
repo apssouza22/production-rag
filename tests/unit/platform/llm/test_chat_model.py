@@ -39,6 +39,14 @@ def test_make_chat_model_reasoning_effort_override():
     assert llm.reasoning_effort == "high"
 
 
+def test_make_chat_model_omits_temperature_for_reasoning_model_with_zero_temperature():
+    settings = Settings(reasoning_effort="low")
+    llm = make_chat_model(settings, "gpt-6-luna", temperature=0.0)
+
+    assert llm.reasoning_effort == "low"
+    assert llm.temperature is None
+
+
 def test_make_chat_model_uses_with_fallbacks_when_configured():
     settings = Settings(llm_fallback_models="gpt-4o-mini,gpt-4o")
     primary = MagicMock()
