@@ -28,9 +28,9 @@ class TestCitationValidation:
         assert result.valid_citations == ["1706.03762"]
         assert result.invalid_citations == []
 
-        # Case-insensitive tag, extra whitespace, unversioned citation vs versioned source
+        # Case-insensitive tag, extra whitespace/newlines, unversioned citation vs versioned source
         versioned_sources = [_source("Recent Paper", "2609.21059v1")]
-        result = validate_citations("Finding [source:  2609.21059 ].", versioned_sources)
+        result = validate_citations("Finding [source:  2609.21059\n].", versioned_sources)
         assert result.is_trustworthy is True
         assert result.total_citations == 1
         assert result.valid_citations == ["2609.21059"]
@@ -119,6 +119,16 @@ class TestCitationValidation:
         assert result.valid_citations == []
         assert result.invalid_citations == [""]
 
+        # Multiline title payload inside [Source: ...] must be captured and rejected
+        result = validate_citations(
+            "Transformers use self-attention [Source: Attention Is\nAll You Need].",
+            sources,
+        )
+        assert result.is_trustworthy is False
+        assert result.total_citations == 1
+        assert result.valid_citations == []
+        assert result.invalid_citations == ["Attention Is\nAll You Need"]
+
     def test_rejects_unretrieved_or_mixed_source_citations(self):
         sources = [_source("Attention Is All You Need", "1706.03762")]
 
@@ -138,6 +148,16 @@ class TestCitationValidation:
         assert result.total_citations == 2
         assert result.valid_citations == ["1706.03762"]
         assert result.invalid_citations == ["Attention Is All You Need"]
+
+        # Mix of valid arXiv ID and multiline invalid title citation must not bypass validation
+        result = validate_citations(
+            "Point 1 [Source: 1706.03762]. Point 2 [Source: Attention Is\nAll You Need].",
+            sources,
+        )
+        assert result.is_trustworthy is False
+        assert result.total_citations == 2
+        assert result.valid_citations == ["1706.03762"]
+        assert result.invalid_citations == ["Attention Is\nAll You Need"]
 
         # Empty retrieved sources list
         result = validate_citations("Claim [Source: 1706.03762].", [])

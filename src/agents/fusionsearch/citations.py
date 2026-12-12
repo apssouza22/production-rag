@@ -6,7 +6,7 @@ import re
 
 from src.agents.fusionsearch.models import CitationValidationResult, SourceItem
 
-SOURCE_CITATION_PATTERN = re.compile(r"\[Source:\s*(.*?)\]", re.IGNORECASE)
+SOURCE_CITATION_PATTERN = re.compile(r"\[Source:\s*([^\]]*)\]", re.IGNORECASE)
 STRICT_ARXIV_ID_PATTERN = re.compile(
     r"^(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?$",
     re.IGNORECASE,
