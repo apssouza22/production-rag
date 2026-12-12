@@ -108,8 +108,8 @@ Output must use the exact structured fields expected by the API (score, reason) 
 Respond in JSON format with 'score' (integer 0-100) and 'reason' (string) fields."""
 
 GUARDRAIL_IN_SCOPE_INSTRUCTIONS = (
-    "The user's question is about academic research from arXiv in Computer Science, "
-    "Artificial Intelligence, or Machine Learning, and is appropriate for a research-paper assistant."
+    "Is the user's question about academic research in Computer Science, "
+    "Artificial Intelligence, or Machine Learning, and appropriate for a research-paper assistant?"
 )
 
 # Answer generation prompt (used in generate_answer_node)

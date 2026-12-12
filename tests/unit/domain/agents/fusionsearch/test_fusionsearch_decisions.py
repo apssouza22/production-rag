@@ -5,6 +5,7 @@ from src.agents.common.grounding_answer_evaluator import decide_answer_judgement
 from src.agents.fusionsearch.grading_decisions import decide_grade_documents
 from src.agents.fusionsearch.guardrail_decisions import in_scope_check
 from src.agents.fusionsearch.models import AnswerJudgement, GradeDocuments, GuardrailScoring
+from src.agents.fusionsearch.prompts import GUARDRAIL_IN_SCOPE_INSTRUCTIONS
 from src.config import Settings
 from src.platform.decisions.response import NormalizedChoiceAnswer, NormalizedDecisionResponse
 
@@ -24,6 +25,12 @@ def _mock_backend(return_value: NormalizedDecisionResponse) -> Mock:
     backend = Mock()
     backend.ainvoke = AsyncMock(return_value=return_value)
     return backend
+
+
+def test_guardrail_in_scope_instructions_are_interrogative_predicate() -> None:
+    """Decisions Noul predicates must be phrased as questions to avoid model refusals on niche queries."""
+    assert GUARDRAIL_IN_SCOPE_INSTRUCTIONS.startswith("Is ")
+    assert GUARDRAIL_IN_SCOPE_INSTRUCTIONS.endswith("?")
 
 
 @pytest.mark.asyncio

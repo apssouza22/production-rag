@@ -45,13 +45,14 @@ Examples:
 - "Show the top 10 cited papers and explain their main contributions" -> both database and documents"""
 
 ROUTER_DOCUMENTS_INSTRUCTIONS = (
-    "The query should be answered using research paper content from arXiv CS papers (concepts, methods, findings, explanations)."
+    "Should the query be answered using research paper content from arXiv CS papers "
+    "(concepts, methods, findings, explanations)?"
 )
 
 ROUTER_DATABASE_INSTRUCTIONS = (
-    "The query should be answered using Structured Operational Database. A normalized 15-table PostgreSQL database tracking films, actors, categories, languages, "
-    "physical store inventories, retail stores, staff, customers, addresses, cities, countries, rental checkouts/returns, and partitioned payments."
-    "Use for questions about quantities, listings, filters, aggregations, dates, and other business data."
+    "Should the query be answered using the structured operational PostgreSQL database "
+    "(films, actors, categories, inventories, stores, staff, customers, rentals, payments, and related metadata) "
+    "for quantities, listings, filters, aggregations, dates, or other business data?"
 )
 
 ROUTER_SOURCE_THRESHOLD = 0.5
