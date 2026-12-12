@@ -78,7 +78,7 @@ class AgenticRAGService:
         logger.info(f"  Max retrieval attempts: {self.graph_config.max_retrieval_attempts}")
         logger.info(f"  Guardrail threshold: {self.graph_config.guardrail_threshold}")
         logger.info(f"  Retrieval confidence threshold: {self.graph_config.retrieval_confidence_threshold}")
-        logger.info(f"  Abstention judge: {self.graph_config.enable_abstention_judge}")
+        logger.info(f"  Abstention judge threshold: {self.graph_config.abstention_judge_threshold}")
         logger.info("✓ AgenticRAGService initialized successfully")
 
     async def ask(

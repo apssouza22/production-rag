@@ -251,7 +251,7 @@ class TestValidateAnswerNode:
         }
 
         with patch(
-            "src.agents.fusionsearch.graph.decide_answer_judgement",
+            "src.agents.common.answer_validator.decide_answer_judgement",
             new=AsyncMock(
                 return_value=AnswerJudgement(
                     verdict="supported",
@@ -287,7 +287,7 @@ class TestValidateAnswerNode:
         }
 
         with patch(
-            "src.agents.fusionsearch.graph.decide_answer_judgement",
+            "src.agents.common.answer_validator.decide_answer_judgement",
             new=AsyncMock(
                 return_value=AnswerJudgement(
                     verdict="supported",

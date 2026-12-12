@@ -1,7 +1,7 @@
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from src.agents.fusionsearch.abstention_decisions import decide_answer_judgement
+from src.agents.common.grounding_answer_evaluator import decide_answer_judgement
 from src.agents.fusionsearch.grading_decisions import decide_grade_documents
 from src.agents.fusionsearch.guardrail_decisions import in_scope_check
 from src.agents.fusionsearch.models import AnswerJudgement, GradeDocuments, GuardrailScoring
