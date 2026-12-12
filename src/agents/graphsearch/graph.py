@@ -5,8 +5,14 @@ from typing import Dict, List, Optional, Union
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
 
+from src.agents.common.answer_validator import AnswerValidationConfig, AnswerValidator
 from src.agents.fusionsearch.grading_decisions import decide_grade_documents
 from src.agents.fusionsearch.models import GradingResult, SourceItem
+from src.agents.fusionsearch.prompts import (
+    ABSTENTION_CITATION_MESSAGE,
+    ABSTENTION_JUDGE_MESSAGE,
+    PARTIAL_ANSWER_NOTE,
+)
 from src.agents.graphsearch.config import GraphConfig
 from src.agents.graphsearch.context import Context
 from src.agents.graphsearch.handlers import route_graph_search_failure
@@ -55,6 +61,17 @@ class GraphSearchGraph:
         self.langfuse_tracer = langfuse_tracer
         self._trace = None
         self._model_name: Optional[str] = None
+        self._answer_validator = AnswerValidator(
+            AnswerValidationConfig(
+                settings=config.settings,
+                model=config.model,
+                reasoning_effort=config.reasoning_effort,
+                abstention_judge_threshold=config.abstention_judge_threshold,
+                citation_abstention_message=ABSTENTION_CITATION_MESSAGE,
+                judge_abstention_message=ABSTENTION_JUDGE_MESSAGE,
+                partial_answer_note=PARTIAL_ANSWER_NOTE,
+            ),
+        )
 
     def prepare_request(self, *, model: Optional[str] = None, trace=None) -> None:
         self._trace = trace
@@ -329,16 +346,65 @@ class GraphSearchGraph:
                 f"{exc}\n\nPlease try again or rephrase your question."
             )
 
-        return {
-            "messages": [AIMessage(content=answer)],
-            "response_status": "answered",
-            "abstained": False,
-        }
+        return {"messages": [AIMessage(content=answer)]}
+
+    async def validate_answer(self, state: AgentState) -> Dict[str, Union[List[AIMessage], str, bool, dict]]:
+        """Validate citations and judge answer grounding before returning to the user."""
+        logger.info("NODE: validate_answer (graphsearch)")
+        start_time = time.time()
+        question = get_latest_query(state["messages"])
+        context = get_latest_context(state["messages"]) or ""
+        relevant_sources = state.get("relevant_sources", [])
+        answer = self._get_latest_ai_answer(state["messages"])
+
+        span = self._create_node_span(
+            "answer_validation",
+            {
+                "query": question,
+                "context_length": len(context),
+                "sources_count": len(relevant_sources),
+            },
+            {"node": "validate_answer", "model": self.model_name},
+        )
+
+        outcome = await self._answer_validator.validate(
+            question=question,
+            context=context,
+            answer=answer,
+            relevant_sources=relevant_sources,
+            model_name=self.model_name,
+        )
+
+        citation_result = outcome.citation_validation
+        judgement = outcome.answer_judgement
+        span_status = outcome.response_status if outcome.abstained else "answered"
+        if span:
+            span_output: dict = {"status": span_status}
+            if citation_result is not None:
+                span_output["citation_validation"] = citation_result.model_dump()
+            if judgement is not None:
+                span_output["answer_judgement"] = judgement.model_dump()
+            self._end_node_span(
+                span,
+                span_output,
+                {"execution_time_ms": (time.time() - start_time) * 1000},
+            )
+
+        return outcome.to_graph_updates()
+
+    @staticmethod
+    def _get_latest_ai_answer(messages: list) -> str:
+        for message in reversed(messages):
+            if isinstance(message, AIMessage) and message.content:
+                return message.content if isinstance(message.content, str) else str(message.content)
+        return ""
 
     async def abstain(self, state: AgentState) -> Dict[str, List[AIMessage]]:
         reason = state.get("abstention_reason") or "abstained_retrieval"
         message_by_reason = {
             "abstained_retrieval": ABSTENTION_RETRIEVAL_MESSAGE,
+            "abstained_citation": ABSTENTION_CITATION_MESSAGE,
+            "abstained_judge": ABSTENTION_JUDGE_MESSAGE,
             "max_retrieval_attempts_exhausted": ABSTENTION_MAX_ATTEMPTS_MESSAGE,
         }
         message = message_by_reason.get(reason, ABSTENTION_RETRIEVAL_MESSAGE)
@@ -397,6 +463,7 @@ class GraphSearchGraph:
             .add_node("grade_documents", self.grade_documents)
             .add_node("rewrite_query", self.rewrite_query)
             .add_node("generate_answer", self.generate_answer)
+            .add_node("validate_answer", self.validate_answer)
             .add_node("abstain", self.abstain)
             .add_node("handle_failure", self.handle_failure, **no_fault_tolerance)
             .add_edge(START, "retrieve")
@@ -417,7 +484,8 @@ class GraphSearchGraph:
                 {"generate_answer": "generate_answer", "rewrite_query": "rewrite_query"},
             )
             .add_edge("rewrite_query", "retrieve")
-            .add_edge("generate_answer", END)
+            .add_edge("generate_answer", "validate_answer")
+            .add_edge("validate_answer", END)
             .add_edge("abstain", END)
             .add_edge("handle_failure", END)
         )

@@ -93,6 +93,8 @@ class GraphSearchService:
             "original_query": None,
             "rewritten_query": None,
             "retrieval_confidence": None,
+            "citation_validation": None,
+            "answer_judgement": None,
             "abstained": False,
             "abstention_reason": None,
             "response_status": None,

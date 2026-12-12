@@ -13,6 +13,7 @@ class GraphConfig(BaseModel):
     guardrail_threshold: int = 60
     retrieval_confidence_threshold: float = 0.35
     min_document_score: float = 0.25
+    abstention_judge_threshold: float = 0.6
     model: str = "gpt-6-luna"
     temperature: float = 0.0
     top_k_entities: int | None = None

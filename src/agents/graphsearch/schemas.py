@@ -11,7 +11,7 @@ class GraphAskRequest(BaseModel):
     """Request for agentic KG graph search."""
 
     query: str = Field(..., description="User's question", min_length=1, max_length=1000)
-    model: str = Field("gpt-4o-mini", description="LLM model for generation")
+    model: str = Field("gpt-6-luna", description="LLM model for generation")
     top_k_entities: int | None = Field(None, description="Entity kNN width", ge=1, le=50)
     top_k_relations: int | None = Field(None, description="Relation kNN width", ge=1, le=50)
 
@@ -37,7 +37,7 @@ class GraphAskResponse(AskResponse):
     )
     response_status: str = Field(
         "answered",
-        description="Pipeline outcome: answered or abstained_retrieval",
+        description="Pipeline outcome: answered or abstained_retrieval|citation|judge",
     )
     source_details: List[SourceDetail] = Field(
         default_factory=list,

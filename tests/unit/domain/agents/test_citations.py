@@ -7,7 +7,6 @@ from src.agents.fusionsearch.utils import format_document_for_context
 from src.agents.graphsearch.prompts import GRAPH_GENERATE_ANSWER_PROMPT
 from src.domain.search.schemas import SearchDocument
 
-
 _VERIFIER = CitationVerifier()
 
 

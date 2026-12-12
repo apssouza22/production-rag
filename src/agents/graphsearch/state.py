@@ -3,6 +3,7 @@ from typing import Annotated, Any, Dict, List, Optional, TypedDict
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
+from src.agents.common.schemas import AnswerJudgement, CitationValidationResult
 from src.agents.fusionsearch.models import GradingResult, GuardrailScoring, RoutingDecision, SourceItem
 from src.domain.kg.schemas import KgEntityHit, KgPathHit, KgRelationHit
 
@@ -20,6 +21,8 @@ class AgentState(TypedDict):
     grading_results: List[GradingResult]
     metadata: Dict[str, Any]
     retrieval_confidence: Optional[float]
+    citation_validation: Optional[CitationValidationResult]
+    answer_judgement: Optional[AnswerJudgement]
     abstained: bool
     abstention_reason: Optional[str]
     response_status: Optional[str]
