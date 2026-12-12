@@ -9,7 +9,7 @@ from .models import GuardrailScoring
 from .prompts import GUARDRAIL_IN_SCOPE_INSTRUCTIONS, GUARDRAIL_PROMPT
 
 
-class GuardrailEvaluator(DecisionEvaluator[GuardrailScoring]):
+class InScopeGuardrail(DecisionEvaluator[GuardrailScoring]):
     def __init__(
         self,
         query: str,
@@ -42,7 +42,7 @@ class GuardrailEvaluator(DecisionEvaluator[GuardrailScoring]):
         return await structured_llm.ainvoke(GUARDRAIL_PROMPT.format(question=self._query))
 
 
-async def decide_guardrail_scoring(
+async def in_scope_check(
     query: str,
     settings: Settings,
     model_name: str,
@@ -50,7 +50,7 @@ async def decide_guardrail_scoring(
     reasoning_effort: ReasoningEffort | None = None,
 ) -> GuardrailScoring:
     """Score guardrail relevance via Decisions, falling back to structured chat output."""
-    return await GuardrailEvaluator(
+    return await InScopeGuardrail(
         query,
         settings,
         model_name,

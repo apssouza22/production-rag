@@ -9,7 +9,7 @@ from src.platform.langfuse.client import LangfuseTracer
 from src.platform.middleware.types import AgentContext, AgentMiddleware, InvokeResult
 
 from ..config import GraphConfig
-from ..guardrail import build_out_of_scope_message, evaluate_guardrail
+from ..guardrail import build_out_of_scope_message, check_query_domain_scope
 from ..utils import get_latest_query
 
 logger = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ class GuardrailMiddleware(AgentMiddleware):
         model_name = ctx.config.get("model", self.config.model)
         trace = ctx.metadata.get("trace")
 
-        result = await evaluate_guardrail(
+        result = await check_query_domain_scope(
             query=query,
             settings=self.config.settings,
             model_name=model_name,

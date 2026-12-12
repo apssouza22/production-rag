@@ -7,7 +7,7 @@ from typing import Optional
 from src.config import ReasoningEffort, Settings
 from src.platform.langfuse.client import LangfuseTracer
 
-from .guardrail_decisions import decide_guardrail_scoring
+from .guardrail_decisions import in_scope_check
 from .models import GuardrailScoring
 
 logger = logging.getLogger(__name__)
@@ -29,7 +29,7 @@ def build_out_of_scope_message(question: str) -> str:
     return OUT_OF_SCOPE_MESSAGE.format(question=question)
 
 
-async def evaluate_guardrail(
+async def check_query_domain_scope(
     query: str,
     settings: Settings,
     model_name: str,
@@ -48,7 +48,7 @@ async def evaluate_guardrail(
         try:
             span = langfuse_tracer.create_span(
                 trace=trace,
-                name="guardrail_validation",
+                name="guardrail_scope_validation",
                 input_data={"query": query, "threshold": threshold},
                 metadata={"middleware": "guardrail", "model": model_name},
             )
@@ -56,7 +56,7 @@ async def evaluate_guardrail(
             logger.warning("Failed to create guardrail span: %s", exc)
 
     try:
-        response = await decide_guardrail_scoring(
+        response = await in_scope_check(
             query,
             settings,
             model_name,
