@@ -168,6 +168,23 @@ def _merge_experiment_settings(from_json: ExperimentSettings) -> ExperimentSetti
     return from_json.model_copy(update=updates)
 
 
+def _align_kg_settings_for_retrieval(experiment: ExperimentSettings, kg: KGSettings) -> KGSettings:
+    """Turn on KG (and PathRAG) when the experiment retrieval mode requires graph retrieval."""
+    updates: dict[str, bool] = {}
+    if experiment.retrieval_mode in ("kg", "pathrag") and not kg.enabled:
+        updates["enabled"] = True
+    if experiment.retrieval_mode == "pathrag" and not kg.path_retrieval_enabled:
+        updates["path_retrieval_enabled"] = True
+    if not updates:
+        return kg
+    aligned = kg.model_copy(update=updates)
+    if updates.get("enabled"):
+        os.environ["KG__ENABLED"] = "true"
+    if updates.get("path_retrieval_enabled"):
+        os.environ["KG__PATH_RETRIEVAL_ENABLED"] = "true"
+    return aligned
+
+
 def sync_experiment_opensearch_partition(experiment: ExperimentSettings) -> None:
     """Align OpenSearch partition env with the experiment so index, count, and search match."""
     os.environ["OPENSEARCH__INGESTION_NAME"] = experiment.experiment_ingestion_name
@@ -197,8 +214,9 @@ def materialize_experiment_app_settings(run_config: ExperimentRunConfig) -> Sett
     base = get_app_settings()
     ingestion_name = run_config.experiment.experiment_ingestion_name
     opensearch = base.opensearch.model_copy(update={"ingestion_name": ingestion_name})
-    kg_ingestion = run_config.kg.ingestion_name.strip() or ingestion_name
-    kg = run_config.kg.model_copy(update={"ingestion_name": kg_ingestion})
+    kg_base = _align_kg_settings_for_retrieval(run_config.experiment, run_config.kg)
+    kg_ingestion = kg_base.ingestion_name.strip() or ingestion_name
+    kg = kg_base.model_copy(update={"ingestion_name": kg_ingestion})
     return base.model_copy(
         update={
             "pdf_parser": run_config.pdf_parser,
@@ -260,7 +278,7 @@ def build_run_config(config_path: Path | None = None) -> ExperimentRunConfig:
     apply_experiment_kg_settings(file_config.kg)
     experiment = _merge_experiment_settings(file_config.experiment)
     sync_experiment_opensearch_partition(experiment)
-    kg = KGSettings()
+    kg = _align_kg_settings_for_retrieval(experiment, KGSettings())
     return ExperimentRunConfig(
         pdf_parser=file_config.pdf_parser,
         chunking=file_config.chunking,

@@ -4,8 +4,8 @@ Example of sub-question:
 - How many transformer papers are in the database and what do they explain? 
     - how many papers about transformers are in the database? -> database
     - what do transformer papers explain? -> documents
-- List all papers published in 2023 about reinforcement learning
-    - list all papers published in 2023 about reinforcement learning -> database 
+- What is the total payment revenue for store 1?
+    - What is the total payment revenue for store 1? -> database 
 - Explain how diffusion models work based on the papers
     - explain how diffusion models work -> documents
 
@@ -20,8 +20,8 @@ Available sources:
   - References: according to, based on, mentioned in, document says
   - Understanding: summarize, overview, clarify, elaborate
   
-- database: Structured metadata stored in PostgreSQL (paper counts, categories, dates, authors, titles).
-  Use for questions about quantities, listings, filters, aggregations, or tabular paper metadata.
+- database: Structured metadata stored in PostgreSQL database. 
+  Use for questions about quantities, listings, filters, aggregations.
   Keyword signals (not exhaustive):
   - Aggregation: how many, count, total, sum, average, max, min
   - Listing: list all, show all, find all, display
@@ -37,28 +37,37 @@ Return ONLY the sources that are relevant to the query. Each source should have 
 sub-question optimized for that specific knowledge domain.
 
 Examples:
-- "How many papers about transformers are in the database?" -> database only
+- "How many films have never been rented?" -> database only
 - "What is the attention mechanism in transformers?" -> documents only
 - "How many BERT papers exist and what do they propose?" -> both database and documents
-- "List papers published in 2023 about reinforcement learning" -> database only
+- "What is the total payment revenue for store 1?" -> database only
 - "Explain how diffusion models work based on the papers" -> documents only
 - "Show the top 10 cited papers and explain their main contributions" -> both database and documents"""
 
 ROUTER_DOCUMENTS_INSTRUCTIONS = (
-    "The query should be answered using research paper content from arXiv CS papers (concepts, methods, findings, explanations)."
+    "Should the query be answered using research paper content from arXiv CS papers "
+    "(concepts, methods, findings, explanations)?"
 )
 
 ROUTER_DATABASE_INSTRUCTIONS = (
-    "The query should be answered using structured paper metadata in PostgreSQL "
-    "(counts, listings, filters, dates, authors, titles)."
+    "Should the query be answered using the structured operational PostgreSQL database "
+    "(films, actors, categories, inventories, stores, staff, customers, rentals, payments, and related metadata) "
+    "for quantities, listings, filters, aggregations, dates, or other business data?"
 )
 
 ROUTER_SOURCE_THRESHOLD = 0.5
 
 SYNTHESIZE_SYSTEM_PROMPT = """Synthesize these search results to answer the original question: "{query}"
 
-- Combine information from multiple sources without redundancy
-- Highlight the most relevant and actionable information
-- Note any discrepancies between sources
+Each block is labeled by knowledge source:
+- **Documents**: deep explanations, methods, and findings from retrieved paper chunks (primary prose answer).
+- **Graph**: complementary structural context from the knowledge graph — key entities, relationships, multi-hop connections, and cross-paper bridges (not a duplicate essay).
+- **Database**: exact counts, listings, filters, and aggregations from structured metadata.
+
+Guidelines:
+- Lead with the direct answer to the question, then integrate unique insights from each source
+- Deduplicate overlap between Documents and Graph; keep Graph-only relational and cross-paper insights
+- Preserve citations and arXiv IDs when present
+- Note discrepancies between sources briefly
 - Keep the response concise and well-organized
-- If only one source was consulted, present its answer clearly without unnecessary preamble"""
+- If only one source block is present, present its answer clearly without unnecessary preamble"""

@@ -5,9 +5,9 @@ from typing import Dict, List, Optional, Union
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
 
-from src.agents.fusionsearch.citations import answer_indicates_insufficient_information, validate_citations
+from src.agents.common.answer_validator import AnswerValidationConfig, AnswerValidator
 from src.agents.fusionsearch.handlers import route_agentic_rag_failure
-from src.agents.fusionsearch.models import AnswerJudgement, GradeDocuments, GradingResult, SourceItem
+from src.agents.fusionsearch.models import GradeDocuments, GradingResult, SourceItem
 from src.agents.fusionsearch.prompts import (
     ABSTENTION_CITATION_MESSAGE,
     ABSTENTION_JUDGE_MESSAGE,
@@ -31,7 +31,6 @@ from src.platform.langfuse.client import LangfuseTracer
 from src.platform.llm.chat_model import make_chat_model
 from src.platform.middleware import MiddlewareManager
 
-from .abstention_decisions import decide_answer_judgement
 from .config import GraphConfig
 from .context import Context
 from .grading_decisions import decide_grade_documents
@@ -62,6 +61,17 @@ class AgenticRAGGraph:
         self.langfuse_tracer = langfuse_tracer
         self._trace = None
         self._model_name: Optional[str] = None
+        self._answer_validator = AnswerValidator(
+            AnswerValidationConfig(
+                settings=config.settings,
+                model=config.model,
+                reasoning_effort=config.reasoning_effort,
+                abstention_judge_threshold=config.abstention_judge_threshold,
+                citation_abstention_message=ABSTENTION_CITATION_MESSAGE,
+                judge_abstention_message=ABSTENTION_JUDGE_MESSAGE,
+                partial_answer_note=PARTIAL_ANSWER_NOTE,
+            ),
+        )
 
     def prepare_request(self, *, model: Optional[str] = None, trace=None) -> None:
         """Set per-request overrides before graph invocation."""
@@ -443,84 +453,34 @@ class AgenticRAGGraph:
                 "query": question,
                 "context_length": len(context),
                 "sources_count": len(relevant_sources),
-                "enable_citation_validation": self.config.enable_citation_validation,
-                "enable_abstention_judge": self.config.enable_abstention_judge,
             },
             {"node": "validate_answer", "model": self.model_name},
         )
 
-        citation_result = None
-        if self.config.enable_citation_validation and not answer_indicates_insufficient_information(answer):
-            citation_result = validate_citations(answer, relevant_sources)
-            if not citation_result.is_trustworthy:
-                if span:
-                    self._end_node_span(
-                        span,
-                        {
-                            "status": "abstained_citation",
-                            "citation_validation": citation_result.model_dump(),
-                        },
-                        {"execution_time_ms": (time.time() - start_time) * 1000},
-                    )
-                return {
-                    "messages": [AIMessage(content=ABSTENTION_CITATION_MESSAGE)],
-                    "citation_validation": citation_result,
-                    "abstained": True,
-                    "abstention_reason": "abstained_citation",
-                    "response_status": "abstained_citation",
-                }
+        outcome = await self._answer_validator.validate(
+            question=question,
+            context=context,
+            answer=answer,
+            relevant_sources=relevant_sources,
+            model_name=self.model_name,
+        )
 
-        judgement = None
-        if self.config.enable_abstention_judge:
-            judgement = await self._judge_answer(question, context, answer)
-            unsupported = judgement.verdict == "unsupported"
-            low_confidence = judgement.confidence < self.config.abstention_judge_threshold
-            if unsupported or low_confidence:
-                if span:
-                    self._end_node_span(
-                        span,
-                        {
-                            "status": "abstained_judge",
-                            "answer_judgement": judgement.model_dump(),
-                            "citation_validation": citation_result.model_dump() if citation_result else None,
-                        },
-                        {"execution_time_ms": (time.time() - start_time) * 1000},
-                    )
-                return {
-                    "messages": [AIMessage(content=ABSTENTION_JUDGE_MESSAGE)],
-                    "citation_validation": citation_result,
-                    "answer_judgement": judgement,
-                    "abstained": True,
-                    "abstention_reason": "abstained_judge",
-                    "response_status": "abstained_judge",
-                }
-
-            if judgement.verdict == "partial":
-                answer = f"{answer}{PARTIAL_ANSWER_NOTE}"
-
+        citation_result = outcome.citation_validation
+        judgement = outcome.answer_judgement
+        span_status = outcome.response_status if outcome.abstained else "answered"
         if span:
+            span_output: dict = {"status": span_status}
+            if citation_result is not None:
+                span_output["citation_validation"] = citation_result.model_dump()
+            if judgement is not None:
+                span_output["answer_judgement"] = judgement.model_dump()
             self._end_node_span(
                 span,
-                {
-                    "status": "answered",
-                    "citation_validation": citation_result.model_dump() if citation_result else None,
-                    "answer_judgement": judgement.model_dump() if judgement else None,
-                },
+                span_output,
                 {"execution_time_ms": (time.time() - start_time) * 1000},
             )
 
-        updates: Dict[str, Union[List[AIMessage], str, bool, dict]] = {
-            "response_status": "answered",
-            "abstained": False,
-        }
-        if citation_result is not None:
-            updates["citation_validation"] = citation_result
-        if judgement is not None:
-            updates["answer_judgement"] = judgement
-        if judgement is not None and judgement.verdict == "partial":
-            updates["messages"] = [AIMessage(content=answer)]
-
-        return updates
+        return outcome.to_graph_updates()
 
     async def abstain(self, state: AgentState) -> Dict[str, List[AIMessage]]:
         """Return a structured abstention message when confidence checks fail."""
@@ -539,25 +499,6 @@ class AgenticRAGGraph:
             "abstention_reason": reason,
             "response_status": reason if reason.startswith("abstained") else "abstained_retrieval",
         }
-
-    async def _judge_answer(self, question: str, context: str, answer: str) -> AnswerJudgement:
-        """Run the LLM abstention judge on a generated answer."""
-        try:
-            return await decide_answer_judgement(
-                question,
-                context,
-                answer,
-                self.config.settings,
-                self.model_name,
-                reasoning_effort=self._reasoning_effort,
-            )
-        except Exception as exc:
-            logger.error("Answer judge failed: %s, defaulting to partial/low-confidence", exc)
-            return AnswerJudgement(
-                verdict="partial",
-                confidence=0.5,
-                reasoning=f"Judge fallback after error: {exc}",
-            )
 
     @staticmethod
     def _get_latest_ai_answer(messages: list) -> str:

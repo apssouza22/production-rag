@@ -6,6 +6,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage
 
 from src.agents.fusionsearch.agentic_rag import AgenticRAGService
+from src.agents.graphsearch.service import GraphSearchService
 from src.agents.texttosql.service import TextToSQLService
 from src.platform.langfuse.client import LangfuseTracer
 from src.platform.langfuse.langfuse_tracing_middleware import LangfuseTracingMiddleware
@@ -35,9 +36,11 @@ class KnowledgeRouterService:
         synthesis_model: BaseChatModel,
         langfuse_tracer: Optional[LangfuseTracer] = None,
         agent_config: Optional[KnowledgeRouterConfig] = None,
+        graph_search_service: Optional[GraphSearchService] = None,
     ):
         self.agentic_rag = agentic_rag_service
         self.text_to_sql = text_to_sql_service
+        self.graph_search_service = graph_search_service
         self.langfuse_tracer = langfuse_tracer
         self.agent_config = agent_config or KnowledgeRouterConfig()
 
@@ -49,6 +52,7 @@ class KnowledgeRouterService:
             agentic_rag_service=self.agentic_rag,
             text_to_sql_service=self.text_to_sql,
             config=self.agent_config,
+            graph_search_service=self.graph_search_service,
         )
 
         self.middleware_pipeline = AgentPipeline(

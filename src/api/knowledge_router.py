@@ -16,11 +16,12 @@ async def ask_router(
 
     The router follows the LangGraph multi-agent pattern:
     1. Classifies the query into targeted sub-questions per knowledge source
-    2. Routes to specialized agents in parallel (documents and/or database)
+    2. Routes to specialized agents in parallel (documents and/or database; graph companion when KG is enabled)
     3. Synthesizes results into a single coherent answer
 
     Available sources:
     - documents: Agentic RAG over arXiv paper content (concepts, explanations)
+    - graph: Knowledge-graph companion (runs in parallel with documents when KG__ENABLED=true)
     - database: Text-to-SQL over PostgreSQL metadata (counts, listings, filters)
     """
     try:

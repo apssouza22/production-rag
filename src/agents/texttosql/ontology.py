@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field
 class SchemaNode(BaseModel):
     id: str
     description: str
-    example: str | None = None
     query: str | None = None
 
 
@@ -47,8 +46,6 @@ class SchemaOntology(BaseModel):
                 f"### table: `{node.id}`",
                 node.description,
             ]
-            if node.example:
-                block.append(f"Example row: {node.example}")
             if node.query:
                 block.append(f"Sample query:\n```sql\n{node.query}\n```")
             sections.append("\n".join(block))

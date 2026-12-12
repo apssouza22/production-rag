@@ -7,12 +7,12 @@ from src.platform.llm.chat_model import make_chat_model, normalize_model, suppor
 def test_normalize_model_strips_openai_prefix():
     assert normalize_model("gpt-4o-mini") == "gpt-4o-mini"
     assert normalize_model("openai/gpt-4o-mini") == "gpt-4o-mini"
-    assert normalize_model("gpt-5.6-luna") == "gpt-5.6-luna"
+    assert normalize_model("gpt-6-luna") == "gpt-6-luna"
 
 
 def test_supports_reasoning_effort_for_openai_reasoning_models():
-    assert supports_reasoning_effort("gpt-5.6-luna") is True
-    assert supports_reasoning_effort("openai/gpt-5.6-luna") is True
+    assert supports_reasoning_effort("gpt-6-luna") is True
+    assert supports_reasoning_effort("openai/gpt-6-luna") is True
     assert supports_reasoning_effort("openai/gpt-4o-mini") is False
 
 
@@ -25,7 +25,7 @@ def test_make_chat_model_omits_reasoning_effort_for_non_reasoning_models():
 
 def test_make_chat_model_passes_reasoning_effort_for_reasoning_models():
     settings = Settings(reasoning_effort="low")
-    llm = make_chat_model(settings, "gpt-5.6-luna")
+    llm = make_chat_model(settings, "gpt-6-luna")
 
     assert llm.reasoning_effort == "low"
     assert llm.top_p is None
@@ -34,9 +34,17 @@ def test_make_chat_model_passes_reasoning_effort_for_reasoning_models():
 
 def test_make_chat_model_reasoning_effort_override():
     settings = Settings(reasoning_effort="low")
-    llm = make_chat_model(settings, "gpt-5.6-luna", reasoning_effort="high")
+    llm = make_chat_model(settings, "gpt-6-luna", reasoning_effort="high")
 
     assert llm.reasoning_effort == "high"
+
+
+def test_make_chat_model_omits_temperature_for_reasoning_model_with_zero_temperature():
+    settings = Settings(reasoning_effort="low")
+    llm = make_chat_model(settings, "gpt-6-luna", temperature=0.0)
+
+    assert llm.reasoning_effort == "low"
+    assert llm.temperature is None
 
 
 def test_make_chat_model_uses_with_fallbacks_when_configured():

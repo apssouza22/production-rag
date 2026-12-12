@@ -37,6 +37,20 @@ async def knowledge_router_error_handler(state: "RouterState", error: NodeError)
             goto="synthesize",
         )
 
+    if error.node == "graph":
+        return Command(
+            update={
+                "results": [
+                    {
+                        "source": "graph",
+                        "result": "",
+                        "metadata": {**fault, "failed": True},
+                    }
+                ],
+            },
+            goto="synthesize",
+        )
+
     if error.node == "synthesize":
         partial = "\n\n".join(f"**From {item['source'].title()}:**\n{item['result']}" for item in state.get("results", []))
         answer = partial or "Unable to generate an answer due to a temporary service error."

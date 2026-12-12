@@ -12,10 +12,10 @@ def test_langchain_openai_version_supports_decisions() -> None:
 
 
 def test_resolve_decisions_model() -> None:
-    settings = Settings(agent_model="gpt-5.6-luna", decisions_model="")
-    assert resolve_decisions_model(settings) == "gpt-5.6-luna"
+    settings = Settings(agent_model="gpt-6-luna", decisions_model="")
+    assert resolve_decisions_model(settings) == "gpt-6-luna"
 
-    settings_override = Settings(agent_model="gpt-5.6-luna", decisions_model="gpt-6-luna")
+    settings_override = Settings(agent_model="gpt-6-luna", decisions_model="gpt-6-luna")
     assert resolve_decisions_model(settings_override) == "gpt-6-luna"
 
     assert resolve_decisions_model(settings, model="openai/gpt-4o-mini") == "gpt-4o-mini"

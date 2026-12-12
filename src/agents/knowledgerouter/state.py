@@ -1,7 +1,9 @@
 import operator
 from typing import Annotated, Literal, TypedDict
 
-KnowledgeSource = Literal["documents", "database"]
+KnowledgeSource = Literal["documents", "database", "graph"]
+
+ClassificationSource = Literal["documents", "database"]
 
 
 class AgentInput(TypedDict):
@@ -21,7 +23,7 @@ class AgentOutput(TypedDict):
 class Classification(TypedDict):
     """A single routing decision: which agent to call with what query."""
 
-    source: KnowledgeSource
+    source: ClassificationSource
     query: str
 
 

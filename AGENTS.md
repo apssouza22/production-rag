@@ -162,7 +162,7 @@ make format             # ruff format
 make lint               # ruff check + mypy
 ```
 
-Key env vars: `JINA_API_KEY` (required for hybrid search), `OPENAI_API_KEY`, `LANGFUSE__*` (optional tracing).
+Key env vars: `OPENAI_API_KEY` (LLM + default embeddings), `JINA_API_KEY` (reranking), `LANGFUSE__*` (optional tracing).
 
 ---
 

@@ -6,11 +6,13 @@ from pathlib import Path
 from typing import Any
 
 from src.domain.db.factory import make_database
-from src.domain.jinaai.factory import make_embeddings_service, make_reranker_client
+from src.domain.jinaai.factory import make_reranker_client
 from src.domain.kg.factory import make_dual_level_kg_retrieval_service
 from src.domain.rrf.factory import make_hybrid_rrf_search
 from src.domain.search.factory import make_rerank_search_service
+from src.platform.embeddings import make_embeddings_service
 
+from evals.core.eval_settings import EvalJudgeSettings
 from evals.core.evaluator import Evaluator
 from evals.core.llm import make_eval_chat_model
 from evals.core.metrics import Metric
@@ -27,7 +29,6 @@ from evals.experiments.config import ExperimentRunConfig, get_settings, material
 from evals.experiments.dataset import ExperimentDataset
 from evals.experiments.ingestion import ensure_ingested
 from evals.experiments.question_gen import QuestionGenerator
-from evals.core.eval_settings import EvalJudgeSettings
 
 logger = logging.getLogger(__name__)
 
@@ -51,16 +52,6 @@ class ExperimentRunner(EvalRunner):
         self.app_settings = materialize_experiment_app_settings(self.run_config)
         self.force_ingest = force_ingest
         self.regenerate_queries = regenerate_queries
-
-        if self.settings.retrieval_mode in ("kg", "pathrag") and not self.app_settings.kg.enabled:
-            raise RuntimeError(
-                "experiment retrieval_mode=kg or pathrag requires KG__ENABLED=true and a indexed KG "
-                "for the experiment partition"
-            )
-        if self.settings.retrieval_mode == "pathrag" and not self.app_settings.kg.path_retrieval_enabled:
-            raise RuntimeError(
-                "experiment retrieval_mode=pathrag requires KG__PATH_RETRIEVAL_ENABLED=true"
-            )
 
         self.chat_model = make_eval_chat_model(
             model=self.settings.evaluation_llm,

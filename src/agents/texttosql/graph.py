@@ -70,7 +70,7 @@ class TextToSQLGraph:
 
         return {"messages": [tool_call_message, tool_message, response]}
 
-    async def call_get_schema(self, state: TextToSQLState) -> dict:
+    async def request_schema(self, state: TextToSQLState) -> dict:
         llm_with_tools = self.model.bind_tools([self._get_schema_tool], tool_choice="any")
         response = await llm_with_tools.ainvoke(state["messages"])
         return {"messages": [response]}
@@ -130,15 +130,15 @@ class TextToSQLGraph:
 
         (
             builder.add_node("list_tables", self.list_tables)
-            .add_node("call_get_schema", self.call_get_schema)
-            .add_tool_node("get_schema", [self._get_schema_tool])
+            .add_node("request_schema", self.request_schema)
+            .add_tool_node("run_schema", [self._get_schema_tool])
             .add_node("generate_query", self.generate_query)
             .add_node("check_query", self.check_query)
             .add_tool_node("run_query", [self._run_query_tool])
             .add_edge(START, "list_tables")
-            .add_edge("list_tables", "call_get_schema")
-            .add_edge("call_get_schema", "get_schema")
-            .add_edge("get_schema", "generate_query")
+            .add_edge("list_tables", "request_schema")
+            .add_edge("request_schema", "run_schema")
+            .add_edge("run_schema", "generate_query")
             .add_conditional_edges("generate_query", self.should_continue)
             .add_edge("check_query", "run_query")
             .add_edge("run_query", "generate_query")

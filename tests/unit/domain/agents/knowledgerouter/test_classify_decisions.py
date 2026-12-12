@@ -2,8 +2,15 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from src.agents.knowledgerouter.classify_decisions import classify_knowledge_sources
+from src.agents.knowledgerouter.prompts import ROUTER_DATABASE_INSTRUCTIONS, ROUTER_DOCUMENTS_INSTRUCTIONS
 from src.config import Settings
 from src.platform.decisions.response import NormalizedDecisionResponse
+
+
+def test_router_noul_instructions_are_interrogative_predicates() -> None:
+    for instructions in (ROUTER_DOCUMENTS_INSTRUCTIONS, ROUTER_DATABASE_INSTRUCTIONS):
+        assert instructions.startswith("Should ")
+        assert instructions.endswith("?")
 
 
 @pytest.mark.asyncio

@@ -1,7 +1,7 @@
-from src.domain.jinaai.jina_client import JinaEmbeddingsClient
 from src.domain.jinaai.jina_reranker_client import JinaRerankerClient
 from src.domain.kg.dual_level_retrieval import DualLevelKGRetrievalService
 from src.domain.rrf import HybridRrfSearch
+from src.platform.embeddings.protocol import EmbeddingsClient
 
 from .config import RerankSearchConfig
 from .service import SearchService
@@ -9,7 +9,7 @@ from .service import SearchService
 
 def make_rerank_search_service(
     paper_rrf_search: HybridRrfSearch,
-    embeddings_client: JinaEmbeddingsClient,
+    embeddings_client: EmbeddingsClient,
     config: RerankSearchConfig | None = None,
     reranker_client: JinaRerankerClient | None = None,
     kg_retrieval_service: DualLevelKGRetrievalService | None = None,

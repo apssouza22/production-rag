@@ -8,7 +8,7 @@ from src.config import ReasoningEffort, Settings
 from src.platform.llm.exceptions import LLMConnectionError, LLMException, LLMTimeoutError
 from src.platform.llm.fallback import build_fallback_models
 
-_REASONING_MODEL_PREFIXES = ("gpt-5", "o1", "o3", "o4")
+_REASONING_MODEL_PREFIXES = ("gpt-5", "gpt-6", "gpt-7", "gpt-8")
 _DEFAULT_BASE_URL = "https://api.openai.com/v1"
 
 
@@ -52,7 +52,9 @@ def _create_chat_openai(
     resolved_reasoning: ReasoningEffort | None = reasoning_effort if reasoning_effort is not None else settings.reasoning_effort
     if supports_reasoning_effort(model):
         chat_kwargs["reasoning_effort"] = resolved_reasoning
-        if resolved_reasoning == "none":
+        # With reasoning enabled, sampling params are not used. With effort "none", OpenAI only
+        # accepts the default temperature (1) — omit non-default values to avoid API errors.
+        if resolved_reasoning == "none" and temperature == 1.0:
             chat_kwargs["temperature"] = temperature
             chat_kwargs["top_p"] = top_p
     else:

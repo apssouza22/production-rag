@@ -3,13 +3,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from src.domain.db.interfaces.base import BaseDatabase
-from src.domain.jinaai.jina_client import JinaEmbeddingsClient
 from src.domain.kg.extraction import KgExtractionService
 from src.domain.kg.kg_search_client import KgSearchClient
 from src.domain.kg.merge import make_chunk_key, normalize_entity_id, relation_vector_id
 from src.domain.kg.repository import KgGraphRepository
 from src.domain.kg.schemas import ChunkExtractionResult, ExtractedRelation
 from src.domain.rrf import HybridRrfSearch
+from src.platform.embeddings.protocol import EmbeddingsClient
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +137,7 @@ class KgIndexingService:
         hybrid_rrf_search: HybridRrfSearch,
         kg_search_client: KgSearchClient,
         extraction_service: KgExtractionService,
-        embeddings_client: JinaEmbeddingsClient,
+        embeddings_client: EmbeddingsClient,
         ingestion_name: str,
     ):
         self.database = database

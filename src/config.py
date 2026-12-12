@@ -108,8 +108,8 @@ class OpenSearchSettings(BaseConfigSettings):
     ingestion_name: str = "dev"
     max_text_size: int = 1000000
 
-    # Vector search settings
-    vector_dimension: int = 1024  # Jina embeddings dimension
+    # Vector search settings (must match EMBEDDINGS__DIMENSIONS for indexed vectors)
+    vector_dimension: int = 1024
     vector_space_type: str = "cosinesimil"  # cosinesimil, l2, innerproduct
 
     # Hybrid search settings
@@ -180,6 +180,25 @@ class TextToSQLSettings(BaseConfigSettings):
         return v
 
 
+class EmbeddingsSettings(BaseConfigSettings):
+    """Text embedding model configuration (provider-agnostic)."""
+
+    model_config = SettingsConfigDict(
+        env_file=[".env", str(ENV_FILE_PATH)],
+        env_prefix="EMBEDDINGS__",
+        extra="ignore",
+        frozen=True,
+        case_sensitive=False,
+    )
+
+    provider: Literal["openai", "jina"] = "openai"
+    model: str = "text-embedding-3-small"
+    dimensions: int = 1024
+    cache_enabled: bool = True
+    cache_dir: str = "./data/embeddings_cache"
+    default_batch_size: int = 100
+
+
 class LangfuseSettings(BaseConfigSettings):
     model_config = SettingsConfigDict(
         env_file=[".env", str(ENV_FILE_PATH)],
@@ -213,9 +232,9 @@ class Settings(BaseConfigSettings):
 
     openai_api_key: str = ""
     openai_base_url: str | None = None
-    # Comma-separated model fallbacks when the primary model fails (e.g. gpt-5.6-luna,gpt-4o-mini)
-    llm_fallback_models: str = "gpt-5.6-luna,gpt-4o-mini"
-    agent_model: str = "gpt-5.6-luna"
+    # Comma-separated model fallbacks when the primary model fails (e.g. gpt-6-luna,gpt-4o-mini)
+    llm_fallback_models: str = "gpt-6-luna,gpt-4o-mini"
+    agent_model: str = "gpt-6-luna"
     # Empty uses agent_model. OpenAI Decisions models may differ from chat models.
     decisions_model: str = ""
     decisions_provider: Literal["openai", "typesafe"] = "openai"
@@ -224,9 +243,10 @@ class Settings(BaseConfigSettings):
     reasoning_effort: ReasoningEffort = "low"
     llm_request_timeout: int = 300
 
-    # Jina AI embeddings configuration
+    # Jina AI (reranking; optional embeddings when EMBEDDINGS__PROVIDER=jina)
     jina_api_key: str = ""
 
+    embeddings: EmbeddingsSettings = Field(default_factory=EmbeddingsSettings)
     arxiv: ArxivSettings = Field(default_factory=ArxivSettings)
     pdf_parser: PDFParserSettings = Field(default_factory=PDFParserSettings)
     chunking: ChunkingSettings = Field(default_factory=ChunkingSettings)

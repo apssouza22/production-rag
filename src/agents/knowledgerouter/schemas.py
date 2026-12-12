@@ -4,13 +4,13 @@ from pydantic import BaseModel, Field
 
 from src.platform.tracing.schemas import TrajectorySummaryResponse
 
-from .state import Classification, KnowledgeSource
+from .state import Classification, ClassificationSource, KnowledgeSource
 
 
 class ClassificationItem(BaseModel):
     """Routing decision for a single knowledge source."""
 
-    source: KnowledgeSource = Field(..., description="Knowledge source to query")
+    source: ClassificationSource = Field(..., description="Knowledge source to query")
     query: str = Field(..., description="Targeted sub-question for that source")
 
 

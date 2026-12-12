@@ -1,10 +1,11 @@
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
-from src.agents.fusionsearch.abstention_decisions import decide_answer_judgement
+from src.agents.common.grounding_answer_evaluator import decide_answer_judgement
 from src.agents.fusionsearch.grading_decisions import decide_grade_documents
-from src.agents.fusionsearch.guardrail_decisions import decide_guardrail_scoring
+from src.agents.fusionsearch.guardrail_decisions import in_scope_check
 from src.agents.fusionsearch.models import AnswerJudgement, GradeDocuments, GuardrailScoring
+from src.agents.fusionsearch.prompts import GUARDRAIL_IN_SCOPE_INSTRUCTIONS
 from src.config import Settings
 from src.platform.decisions.response import NormalizedChoiceAnswer, NormalizedDecisionResponse
 
@@ -26,6 +27,12 @@ def _mock_backend(return_value: NormalizedDecisionResponse) -> Mock:
     return backend
 
 
+def test_guardrail_in_scope_instructions_are_interrogative_predicate() -> None:
+    """Decisions Noul predicates must be phrased as questions to avoid model refusals on niche queries."""
+    assert GUARDRAIL_IN_SCOPE_INSTRUCTIONS.startswith("Is ")
+    assert GUARDRAIL_IN_SCOPE_INSTRUCTIONS.endswith("?")
+
+
 @pytest.mark.asyncio
 async def test_decide_guardrail_scoring_uses_decisions():
     settings = Settings(openai_api_key="k", agent_model="gpt-6-luna")
@@ -34,7 +41,7 @@ async def test_decide_guardrail_scoring_uses_decisions():
         "src.platform.decisions.client.make_decision_backend",
         return_value=_mock_backend(_noul_response("in_scope", 0.85)),
     ):
-        result = await decide_guardrail_scoring("What is BERT?", settings, "gpt-6-luna")
+        result = await in_scope_check("What is BERT?", settings, "gpt-6-luna")
 
     assert result == GuardrailScoring(score=85, reason="Decisions in-scope probability 0.85")
 

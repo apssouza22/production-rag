@@ -1,7 +1,6 @@
 nodes:
   - id: film
     description: DVD catalog title.
-    example: '{"film_id": 1, "title": "Example"}'
     query: SELECT film_id, title FROM film LIMIT 5
   - id: customer
     description: Rental store customer.

@@ -7,13 +7,13 @@ class TextToSQLRequest(BaseModel):
     """Request model for text-to-SQL question answering."""
 
     query: str = Field(..., description="Natural-language question about the database", min_length=1, max_length=1000)
-    model: str = Field("gpt-4o-mini", description="LLM model to use for SQL generation")
+    model: str = Field("gpt-6-luna", description="LLM model to use for SQL generation")
 
     class Config:
         json_schema_extra = {
             "example": {
                 "query": "How many papers have been processed into the database?",
-                "model": "gpt-5.6-luna",
+                "model": "gpt-6-luna",
             }
         }
 

@@ -78,8 +78,8 @@ def format_document_for_context(document: SearchDocument, *, index: int) -> str:
     """Format a single retrieved chunk for LLM context with citation metadata."""
     authors = document.authors if isinstance(document.authors, str) else ", ".join(document.authors)
     return (
-        f"[Document {index}] Title: {document.title}\n"
-        f"arXiv ID: {document.arxiv_id}\n"
+        f"[Document {index}] arXiv ID: {document.arxiv_id}\n"
+        f"Title: {document.title}\n"
         f"Authors: {authors}\n"
         f"Section: {document.section_name or 'N/A'}\n"
         f"Content:\n{document.chunk_text}"

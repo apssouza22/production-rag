@@ -6,7 +6,6 @@ from typing import Any
 
 from src.config import KGSettings
 from src.domain.db.interfaces.base import BaseDatabase
-from src.domain.jinaai.jina_client import JinaEmbeddingsClient
 from src.domain.jinaai.jina_reranker_client import JinaRerankerClient
 from src.domain.kg.context_format import format_kg_context
 from src.domain.kg.extraction import KgExtractionService
@@ -22,6 +21,7 @@ from src.domain.kg.schemas import (
     KgRelationHit,
 )
 from src.domain.rrf import HybridRrfSearch
+from src.platform.embeddings.protocol import EmbeddingsClient
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ class DualLevelKGRetrievalService:
         hybrid_rrf_search: HybridRrfSearch,
         kg_search_client: KgSearchClient,
         extraction_service: KgExtractionService,
-        embeddings_client: JinaEmbeddingsClient,
+        embeddings_client: EmbeddingsClient,
         kg_settings: KGSettings,
         ingestion_name: str,
         reranker_client: JinaRerankerClient | None = None,

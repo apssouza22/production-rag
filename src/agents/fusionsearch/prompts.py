@@ -108,8 +108,8 @@ Output must use the exact structured fields expected by the API (score, reason) 
 Respond in JSON format with 'score' (integer 0-100) and 'reason' (string) fields."""
 
 GUARDRAIL_IN_SCOPE_INSTRUCTIONS = (
-    "The user's question is about academic research from arXiv in Computer Science, "
-    "Artificial Intelligence, or Machine Learning, and is appropriate for a research-paper assistant."
+    "Is the user's question about academic research in Computer Science, "
+    "Artificial Intelligence, or Machine Learning, and appropriate for a research-paper assistant?"
 )
 
 # Answer generation prompt (used in generate_answer_node)
@@ -124,7 +124,7 @@ User Question: {question}
 
 Instructions:
 - Provide a comprehensive, accurate answer based ONLY on the retrieved papers
-- Every factual claim MUST include a citation in the format [Source: <paper title>] or the arXiv ID (e.g. 1706.03762)
+- Every factual claim MUST include a citation in the exact format [Source: <arXiv ID>] (e.g. [Source: 1706.03762]). Use ONLY the arXiv ID inside [Source: ...] — NEVER include the paper title or any extra text
 - If the papers don't contain enough information to fully answer the question, respond with:
   "I don't have sufficient information to answer this question."
 - If the context only partially answers the question, state what you know and explicitly note what is missing
@@ -133,27 +133,6 @@ Instructions:
 - Do NOT infer, assume, or cite papers not in the retrieved context
 
 Answer:"""
-
-# LLM abstention judge prompt (used in validate_answer node)
-ABSTENTION_JUDGE_PROMPT = """You are an answer quality judge. Given a question, retrieved context, and a generated answer, evaluate whether the answer is fully supported by the context.
-
-Output must use exactly these structured fields (verdict, confidence, reasoning) and no others.
-Respond ONLY in JSON format with these fields:
-- verdict: "supported" | "partial" | "unsupported"
-- confidence: float between 0.0 and 1.0
-- reasoning: brief explanation
-
-Question: {question}
-Context: {context}
-Answer: {answer}"""
-
-ABSTENTION_VERDICT_INSTRUCTIONS = "How well is the generated answer supported by the retrieved context?"
-
-ABSTENTION_VERDICT_CHOICES: dict[str, str] = {
-    "supported": "The answer is fully grounded in the retrieved context.",
-    "partial": "The answer is only partly supported or mixes supported and unsupported claims.",
-    "unsupported": "The answer is not supported by the retrieved context.",
-}
 
 # Abstention response messages
 ABSTENTION_RETRIEVAL_MESSAGE = (

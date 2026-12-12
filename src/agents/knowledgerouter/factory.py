@@ -1,6 +1,7 @@
 from typing import Optional
 
 from src.agents.fusionsearch.agentic_rag import AgenticRAGService
+from src.agents.graphsearch.service import GraphSearchService
 from src.agents.texttosql.service import TextToSQLService
 from src.config import get_settings
 from src.platform.langfuse.client import LangfuseTracer
@@ -15,6 +16,7 @@ def make_knowledge_router_service(
     text_to_sql_service: TextToSQLService,
     langfuse_tracer: Optional[LangfuseTracer] = None,
     model: Optional[str] = None,
+    graph_search_service: Optional[GraphSearchService] = None,
 ) -> KnowledgeRouterService:
     """Create a configured KnowledgeRouterService instance."""
     settings = get_settings()
@@ -26,6 +28,7 @@ def make_knowledge_router_service(
     return KnowledgeRouterService(
         agentic_rag_service=agentic_rag_service,
         text_to_sql_service=text_to_sql_service,
+        graph_search_service=graph_search_service,
         router_model=make_chat_model(
             settings,
             agent_config.router_model,

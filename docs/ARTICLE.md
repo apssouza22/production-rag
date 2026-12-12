@@ -286,10 +286,10 @@ Agent graphs do not implement their own model retry loops for inference failures
 **Configuration:**
 
 ```bash
-BIFROST_FALLBACK_MODELS=openai/gpt-5.6-luna,openai/gpt-4o-mini
+BIFROST_FALLBACK_MODELS=openai/gpt-6-luna,openai/gpt-4o-mini
 ```
 
-Entries without a `provider/` prefix are normalized for OpenAI-style model names (`gpt-5.6-luna` → `openai/gpt-5.6-luna`). The primary model from the call (`AGENT_MODEL` or the model passed into `generate()`) is always tried first; the chain only runs when that call fails.
+Entries without a `provider/` prefix are normalized for OpenAI-style model names (`gpt-6-luna` → `openai/gpt-6-luna`). The primary model from the call (`AGENT_MODEL` or the model passed into `generate()`) is always tried first; the chain only runs when that call fails.
 
 **What this buys you in production.** When OpenAI has an incident, requests can land on a secondary model in `BIFROST_FALLBACK_MODELS`. Answers may get worse; the service stays up.
 
@@ -324,11 +324,11 @@ BIFROST_HOST=http://localhost:8090          # http://bifrost:8080 inside compose
 BIFROST_API_KEY=sk-bf-agent-1-dev           # default for /ask, ping
 BIFROST_API_KEY_AGENT_1=sk-bf-agent-1-dev   # Agentic RAG
 BIFROST_API_KEY_AGENT_2=sk-bf-agent-2-dev   # router + SQL
-BIFROST_FALLBACK_MODELS=openai/gpt-5.6-luna,openai/gpt-4o-mini
+BIFROST_FALLBACK_MODELS=openai/gpt-6-luna,openai/gpt-4o-mini
 
 ```
 
-Provider routing lives in `bifrost/config.json`. OpenAI is registered as the upstream provider. Each virtual key's `provider_configs` set weights and `allowed_models` — agent-1 can reach `gpt-5.6-luna`, `gpt-4o-mini`, and `gpt-4o`; agent-2 is restricted to `gpt-5.6-luna` and `gpt-4o-mini`.
+Provider routing lives in `bifrost/config.json`. OpenAI is registered as the upstream provider. Each virtual key's `provider_configs` set weights and `allowed_models` — agent-1 can reach `gpt-6-luna`, `gpt-4o-mini`, and `gpt-4o`; agent-2 is restricted to `gpt-6-luna` and `gpt-4o-mini`.
 
 One config detail worth knowing if you edit governance by hand: with `config_store` enabled (SQLite here), `key_ids` must be `["*"]` to allow provider keys, not human-readable names like `openai-key-1`. Name-based `key_ids` fail at sync with `could not resolve keys` because the store resolves database IDs, not provider key names. Model restrictions still apply via `allowed_models`; with one key per provider, `["*"]` is equivalent to pinning a specific key.
 
@@ -351,7 +351,7 @@ The governance block in config looks like this (abbreviated):
         "name": "agent-1",
         "value": "sk-bf-agent-1-dev",
         "provider_configs": [
-          { "provider": "openai", "weight": 1.0, "allowed_models": ["gpt-5.6-luna", "gpt-4o-mini", "gpt-4o"], "key_ids": ["*"] }
+          { "provider": "openai", "weight": 1.0, "allowed_models": ["gpt-6-luna", "gpt-4o-mini", "gpt-4o"], "key_ids": ["*"] }
         ],
         "rate_limit_id": "rate-limit-agent-1"
       },
@@ -360,7 +360,7 @@ The governance block in config looks like this (abbreviated):
         "name": "agent-2",
         "value": "sk-bf-agent-2-dev",
         "provider_configs": [
-          { "provider": "openai", "weight": 1.0, "allowed_models": ["gpt-5.6-luna", "gpt-4o-mini"], "key_ids": ["*"] }
+          { "provider": "openai", "weight": 1.0, "allowed_models": ["gpt-6-luna", "gpt-4o-mini"], "key_ids": ["*"] }
         ],
         "rate_limit_id": "rate-limit-agent-2"
       }
@@ -452,7 +452,7 @@ Each node does one job and returns a state update.
 1. **Citation validation** — the answer must cite retrieved sources as `[Source: <paper title>]` or by arXiv ID. Every citation is verified against the `relevant_sources` set populated at retrieval time. If the model appropriately declines (`"I don't have sufficient information…"`), citation validation is skipped — a correct refusal should not fail for lacking citations.
 2. **LLM abstention judge** — a second structured LLM call scores whether the answer is `supported`, `partial`, or `unsupported` relative to the retrieved context, with a confidence between 0 and 1. Unsupported answers, or supported answers below `abstention_judge_threshold` (default `0.6`), are replaced with an abstention message. `partial` verdicts pass through with an explicit incompleteness note appended.
 
-Both layers are toggleable via `enable_citation_validation` and `enable_abstention_judge` in `GraphConfig`. The judge adds one LLM call (~1-3s) on every answered request; citation validation is regex post-processing and costs nothing at runtime.
+Citation validation always runs on non-refusal answers. The LLM abstention judge always runs afterward and adds one LLM call (~1-3s) on every answered request; citation validation is regex post-processing and costs nothing at runtime.
 
 Guardrail, document grading, and the abstention judge share a **Decisions-first** path (`src/platform/decisions`): each node asks a `Noul` yes/no probability or a `Choice` over a small label set via OpenAI's Decisions API, configured through `DECISIONS_MODEL` (defaulting to `AGENT_MODEL`). Structured chat output remains the fallback when the Decisions backend refuses or errors — the same pattern `evals/experiments` uses for retrieval judge metrics (§11.2.1). That keeps judgement calls short, keeps them on decision-oriented models where you configure them, and lets local-PDF evals exercise the same stack you serve.
 
@@ -493,8 +493,6 @@ The implementation lives in `src/agents/fusionsearch/confidence.py` and `src/age
 retrieval_confidence_threshold: float = 0.35   # aggregate gate
 min_document_score: float = 0.25               # per-chunk floor
 abstention_judge_threshold: float = 0.6      # judge confidence floor
-enable_citation_validation: bool = True
-enable_abstention_judge: bool = True
 ```
 
 The API surfaces the outcome explicitly so clients and evals do not have to infer abstention from answer prose:
@@ -623,8 +621,8 @@ The SQL branch is its own graph, and it is more careful than "LLM writes SQL, we
 ```mermaid
 flowchart LR
     S(["start"]) --> LT["list_tables"]
-    LT --> CS["call_get_schema"]
-    CS --> GS["get_schema"]
+    LT --> RS["request_schema"]
+    RS --> RSc["run_schema"]
     GS --> GQ["generate_query"]
     GQ --> D{"tool call?"}
     D -->|"no"| E(["end"])
@@ -633,7 +631,7 @@ flowchart LR
     RQ --> GQ
 ```
 
-The graph still introspects the live database on every run: `list_tables` and `get_schema` pull current table names, column types, and a few sample rows through LangChain's SQL toolkit. That keeps the agent aligned with migrations. Ontology and introspection are complementary, not either/or — see below.
+The graph still introspects the live database on every run: `list_tables` lists allowlisted tables; `request_schema` lets the LLM pick which tables need DDL, and `run_schema` pulls current column types and a few sample rows through LangChain's SQL toolkit. That keeps the agent aligned with migrations. Ontology and introspection are complementary, not either/or — see below.
 
 Every generated statement passes through a dedicated review node before execution. Results loop back to the generator, so the agent can correct itself after an empty or malformed result. `max_query_loops` (default 5) caps how many times that cycle can run.
 
@@ -651,7 +649,7 @@ flowchart LR
     ENV["TEXT_TO_SQL__ONTOLOGY_PATH<br/>optional override"] --> LOAD
     FACTORY["make_text_to_sql_service()"] --> LOAD
     FACTORY --> TOOLS["sql tools<br/>include_tables = node ids"]
-    TOOLS --> GRAPH["LangGraph<br/>list_tables → get_schema → generate → check → run"]
+    TOOLS --> GRAPH["LangGraph<br/>list_tables → request_schema → run_schema → generate → check → run"]
     PROMPT --> GRAPH
 ```
 
@@ -659,7 +657,7 @@ flowchart LR
 
 | Kind | Ontology field | What it carries |
 |---|---|---|
-| **Nodes** | `nodes[]` | One table each: human description, optional example row JSON, optional sample `SELECT` |
+| **Nodes** | `nodes[]` | One table each: human description, optional sample `SELECT` |
 | **Edges** | `edges[]` | Named relationship, `source_id` → `target_id`, prose join semantics, optional `JOIN` SQL pattern |
 | **Metrics** | `metrics[]` | Named analytic definitions tied to a `node_id`, full SQL (e.g. balance, counts), `embeddable` flag for future semantic use |
 
@@ -667,9 +665,9 @@ At factory time, `make_text_to_sql_service()` loads the YAML, calls `ontology.fo
 
 Table allowlisting is driven from the same file: `include_tables` defaults to `ontology.table_names()` (15 base tables in Pagila), which also configures LangChain's `SQLDatabase` so the agent cannot query outside the curated surface.
 
-**Why keep `list_tables` / `get_schema` if the ontology already describes the schema?**
+**Why keep `list_tables` / `request_schema` / `run_schema` if the ontology already describes the schema?**
 
-Because they answer different questions. Ontology carries *meaning* (join paths, business metrics, examples). Runtime introspection carries *truth* (exact column names after a migration, types, sample cell values). The generate node sees both: enriched system instructions plus the conversation history that already contains live schema tool output. If someone adds a column and forgets to update the YAML, introspection still works; if someone relies only on introspection, joins and metrics drift into one-off hallucinated SQL.
+Because they answer different questions. Ontology carries *meaning* (table descriptions, join paths, business metrics, query patterns). Runtime introspection carries *truth* (exact column names after a migration, types, and live sample rows—so the YAML does not need static example rows). The generate node sees both: enriched system instructions plus the conversation history that already contains live schema tool output. If someone adds a column and forgets to update the YAML, introspection still works; if someone relies only on introspection, joins and metrics drift into one-off hallucinated SQL.
 
 **Configuration**
 

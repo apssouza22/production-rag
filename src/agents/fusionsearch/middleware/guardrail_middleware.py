@@ -1,16 +1,23 @@
 """Guardrail middleware that validates query scope before graph execution."""
 
 import logging
-from typing import Optional
+from typing import Optional, Protocol
 
 from langchain_core.messages import AIMessage
 
+from src.config import ReasoningEffort, Settings
 from src.platform.langfuse.client import LangfuseTracer
 from src.platform.middleware.types import AgentContext, AgentMiddleware, InvokeResult
 
-from ..config import GraphConfig
-from ..guardrail import build_out_of_scope_message, evaluate_guardrail
+from ..guardrail import build_out_of_scope_message, check_query_domain_scope
 from ..utils import get_latest_query
+
+
+class GuardrailConfig(Protocol):
+    model: str
+    settings: Settings
+    guardrail_threshold: int
+    reasoning_effort: ReasoningEffort | None
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +32,7 @@ class GuardrailMiddleware(AgentMiddleware):
 
     def __init__(
         self,
-        config: GraphConfig,
+        config: GuardrailConfig,
         langfuse_tracer: Optional[LangfuseTracer] = None,
     ) -> None:
         self.config = config
@@ -36,7 +43,7 @@ class GuardrailMiddleware(AgentMiddleware):
         model_name = ctx.config.get("model", self.config.model)
         trace = ctx.metadata.get("trace")
 
-        result = await evaluate_guardrail(
+        result = await check_query_domain_scope(
             query=query,
             settings=self.config.settings,
             model_name=model_name,
