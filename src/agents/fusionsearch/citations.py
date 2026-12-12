@@ -6,8 +6,12 @@ import re
 
 from src.agents.fusionsearch.models import CitationValidationResult, SourceItem
 
-SOURCE_CITATION_PATTERN = re.compile(r"\[Source:\s*(.+?)\]", re.IGNORECASE)
-ARXIV_ID_PATTERN = re.compile(r"\b(\d{4}\.\d{4,5})(?:v\d+)?\b")
+SOURCE_CITATION_PATTERN = re.compile(r"\[Source:\s*(.*?)\]", re.IGNORECASE)
+STRICT_ARXIV_ID_PATTERN = re.compile(
+    r"^(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?$",
+    re.IGNORECASE,
+)
+ARXIV_VERSION_SUFFIX_PATTERN = re.compile(r"v\d+$", re.IGNORECASE)
 INSUFFICIENT_INFO_MARKERS = (
     "don't have sufficient information",
     "do not have sufficient information",
@@ -22,32 +26,37 @@ def answer_indicates_insufficient_information(answer: str) -> bool:
     return any(marker in normalized for marker in INSUFFICIENT_INFO_MARKERS)
 
 
-def extract_source_title_citations(answer: str) -> list[str]:
-    """Extract paper titles cited as ``[Source: <title>]``."""
+def normalize_arxiv_id(arxiv_id: str) -> str:
+    """Normalize an arXiv ID for membership matching (lowercase, strip whitespace and trailing version)."""
+    cleaned = arxiv_id.strip().lower()
+    return ARXIV_VERSION_SUFFIX_PATTERN.sub("", cleaned)
+
+
+def is_valid_arxiv_id(value: str) -> bool:
+    """Return True when ``value`` is strictly a single modern or legacy arXiv ID."""
+    return STRICT_ARXIV_ID_PATTERN.fullmatch(value.strip()) is not None
+
+
+def extract_source_citations(answer: str) -> list[str]:
+    """Extract raw citation payloads from ``[Source: <payload>]`` tags."""
     return [match.strip() for match in SOURCE_CITATION_PATTERN.findall(answer)]
 
 
-def extract_arxiv_citations(answer: str) -> list[str]:
-    """Extract arXiv IDs cited in the answer text."""
-    return list(dict.fromkeys(ARXIV_ID_PATTERN.findall(answer)))
-
-
 def validate_citations(answer: str, sources: list[SourceItem]) -> CitationValidationResult:
-    """Verify that citations in the answer map to retrieved sources."""
-    title_citations = extract_source_title_citations(answer)
-    arxiv_citations = extract_arxiv_citations(answer)
-    source_titles = {source.title.lower().strip() for source in sources if source.title}
-    source_arxiv_ids = {source.arxiv_id for source in sources if source.arxiv_id}
+    """Verify that every ``[Source: ...]`` citation is strictly a retrieved paper's arXiv ID."""
+    source_citations = extract_source_citations(answer)
+    source_arxiv_ids = {normalize_arxiv_id(source.arxiv_id) for source in sources if source.arxiv_id}
 
-    valid_titles = [citation for citation in title_citations if citation.lower() in source_titles]
-    invalid_titles = [citation for citation in title_citations if citation.lower() not in source_titles]
+    valid_citations: list[str] = []
+    invalid_citations: list[str] = []
 
-    valid_arxiv = [arxiv_id for arxiv_id in arxiv_citations if arxiv_id in source_arxiv_ids]
-    invalid_arxiv = [arxiv_id for arxiv_id in arxiv_citations if arxiv_id not in source_arxiv_ids]
+    for citation in source_citations:
+        if is_valid_arxiv_id(citation) and normalize_arxiv_id(citation) in source_arxiv_ids:
+            valid_citations.append(citation)
+        else:
+            invalid_citations.append(citation)
 
-    total_citations = len(title_citations) + len(arxiv_citations)
-    valid_citations = valid_titles + valid_arxiv
-    invalid_citations = invalid_titles + invalid_arxiv
+    total_citations = len(source_citations)
 
     return CitationValidationResult(
         total_citations=total_citations,

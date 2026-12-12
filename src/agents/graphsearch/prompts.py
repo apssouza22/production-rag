@@ -16,7 +16,7 @@ User Question: {question}
 
 Instructions:
 - Ground every claim ONLY in the retrieved context; do NOT infer beyond entities, relations, paths, or chunks shown
-- When citing papers, use paper titles or arXiv IDs exactly as they appear in the evidence chunks
+- When citing papers, ALWAYS use the exact format [Source: <arXiv ID>] (e.g. [Source: 1706.03762]) using the arXiv ID from the evidence chunks — NEVER include paper titles inside [Source: ...]
 - If the context does not contain enough information to answer, respond with ONLY:
   "I don't have sufficient information to answer this question."
 - If the context only partially answers the question, still use the section format below and note gaps in **Direct Answer**

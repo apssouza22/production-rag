@@ -124,7 +124,7 @@ User Question: {question}
 
 Instructions:
 - Provide a comprehensive, accurate answer based ONLY on the retrieved papers
-- Every factual claim MUST include a citation in the format [Source: <paper title>] or the arXiv ID (e.g. 1706.03762)
+- Every factual claim MUST include a citation in the exact format [Source: <arXiv ID>] (e.g. [Source: 1706.03762]). Use ONLY the arXiv ID inside [Source: ...] — NEVER include the paper title or any extra text
 - If the papers don't contain enough information to fully answer the question, respond with:
   "I don't have sufficient information to answer this question."
 - If the context only partially answers the question, state what you know and explicitly note what is missing
