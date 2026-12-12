@@ -19,6 +19,7 @@ class TestSchemaOntology:
         ontology = load_schema_ontology(FIXTURE_PATH)
         text = ontology.format_for_prompt()
         assert "### table: `film`" in text
+        assert "Example row:" not in text
         assert "rental_by_customer" in text
         assert "customer_total_payments" in text
         assert "SELECT customer_id, SUM(amount)" in text
@@ -29,6 +30,7 @@ class TestSchemaOntology:
         ontology = load_schema_ontology(DEFAULT_ONTOLOGY)
         assert len(ontology.table_names()) == 15
         assert "actor" in ontology.table_names()
+        assert "Example row:" not in ontology.format_for_prompt()
 
     def test_generate_prompt_has_no_arxiv_papers_blurb(self):
         ontology = load_schema_ontology(FIXTURE_PATH)

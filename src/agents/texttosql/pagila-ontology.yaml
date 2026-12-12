@@ -5,72 +5,48 @@
 nodes:
 - id: actor
   description: Cast member who performs in films.
-  example: '{"actor_id": 1, "first_name": "PENELOPE", "last_name": "GUINESS", "last_update": "2022-02-15T09:34:33+00:00"}'
   query: SELECT actor_id, first_name, last_name FROM actor ORDER BY actor_id LIMIT 5
 - id: address
   description: Postal address for customers, staff, and stores.
-  example: '{"address_id": 1, "address": "47 MySakila Drive", "address2": null, "district": "Alberta", "city_id": 300, "postal_code":
-    "", "phone": "", "last_update": "2022-02-15T09:45:30+00:00"}'
   query: SELECT address_id, address, city_id, phone FROM address ORDER BY address_id LIMIT 5
 - id: category
   description: Film genre or classification (e.g. Action, Comedy).
-  example: '{"category_id": 1, "name": "Action", "last_update": "2022-02-15T09:46:27+00:00"}'
   query: SELECT category_id, name FROM category ORDER BY category_id LIMIT 5
 - id: city
   description: City within a country; linked to addresses.
-  example: '{"city_id": 1, "city": "A Corua (La Corua)", "country_id": 87, "last_update": "2022-02-15T09:45:25+00:00"}'
   query: SELECT city_id, city, country_id FROM city ORDER BY city_id LIMIT 5
 - id: country
   description: Country for geographic address hierarchy.
-  example: '{"country_id": 1, "country": "Afghanistan", "last_update": "2022-02-15T09:44:00+00:00"}'
   query: SELECT country_id, country FROM country ORDER BY country_id LIMIT 5
 - id: customer
   description: Rental store customer account and contact profile.
-  example: '{"customer_id": 1, "store_id": 1, "first_name": "MARY", "last_name": "SMITH", "email": "MARY.SMITH@sakilacustomer.org",
-    "address_id": 5, "activebool": true, "create_date": "2022-02-14", "last_update": "2022-02-15T09:57:20+00:00", "active": 1}'
   query: SELECT customer_id, first_name, last_name, email, store_id FROM customer ORDER BY customer_id LIMIT 5
 - id: film
   description: DVD catalog title with metadata, pricing, and rating.
-  example: '{"film_id": 1, "title": "ACADEMY DINOSAUR", "description": "A Epic Drama of a Feminist And a Mad Scientist who must Battle
-    a Teacher in The Canadian Rockies", "release_year": 2006, "language_id": 1, "original_language_id": null, "rental_duration": 6,
-    "rental_rate": 0.99, "length": 86, "replacement_cost": 20.99, "rating": "PG", "last_update": "2022-09-10T16:46:03.905795+00:00",
-    "special_features": ["Deleted Scenes", "Behind the Scenes"], "fulltext": "''academi'':1 ''battl'':15 ''canadian'':20 ''dinosaur'':2
-    ''drama'':5 ''epic'':4 ''feminist'':8 ''mad'':11 ''must'':14 ''rocki'':21 ''scientist'':12 ''teacher'':17"}'
   query: SELECT film_id, title, release_year, rental_rate, rating FROM film ORDER BY film_id LIMIT 5
 - id: film_actor
   description: Many-to-many link between films and actors.
-  example: '{"actor_id": 1, "film_id": 1, "last_update": "2022-02-15T10:05:03+00:00"}'
   query: SELECT actor_id, film_id FROM film_actor ORDER BY actor_id LIMIT 5
 - id: film_category
   description: Many-to-many link between films and categories.
-  example: '{"film_id": 1, "category_id": 6, "last_update": "2022-02-15T10:07:09+00:00"}'
   query: SELECT film_id, category_id FROM film_category ORDER BY film_id LIMIT 5
 - id: inventory
   description: Physical DVD copy of a film at a specific store.
-  example: '{"inventory_id": 1, "film_id": 1, "store_id": 1, "last_update": "2022-02-15T10:09:17+00:00"}'
   query: SELECT inventory_id, film_id, store_id FROM inventory ORDER BY inventory_id LIMIT 5
 - id: language
   description: Spoken language for a film (original or dubbed).
-  example: '{"language_id": 1, "name": "English             ", "last_update": "2022-02-15T10:02:19+00:00"}'
   query: SELECT language_id, name FROM language ORDER BY language_id LIMIT 5
 - id: payment
   description: Payment transaction for a rental (partitioned by payment_date).
-  example: '{"payment_id": 16051, "customer_id": 269, "staff_id": 1, "rental_id": 98, "amount": 0.99, "payment_date": "2022-01-29T01:58:52.222594+00:00"}'
   query: SELECT payment_id, customer_id, amount, payment_date FROM payment ORDER BY payment_id LIMIT 5
 - id: rental
   description: Rental checkout and return of an inventory item.
-  example: '{"rental_id": 2, "rental_date": "2022-05-24T21:54:33+00:00", "inventory_id": 1525, "customer_id": 459, "return_date": "2022-05-28T18:40:33+00:00",
-    "staff_id": 1, "last_update": "2022-02-16T02:30:53+00:00"}'
   query: SELECT rental_id, inventory_id, customer_id, rental_date FROM rental ORDER BY rental_id LIMIT 5
 - id: staff
   description: Store employee who processes rentals and payments.
-  example: '{"staff_id": 1, "first_name": "Mike", "last_name": "Hillyer", "address_id": 3, "email": "Mike.Hillyer@sakilastaff.com",
-    "store_id": 1, "active": true, "username": "Mike", "password": "8cb2237d0679ca88db6464eac60da96345513964", "last_update": "2022-05-16T15:13:11.79328+00:00",
-    "picture": "\\x89504e470d0a5a0a"}'
   query: SELECT staff_id, first_name, last_name, store_id FROM staff ORDER BY staff_id LIMIT 5
 - id: store
   description: Retail rental location with address.
-  example: '{"store_id": 1, "manager_staff_id": 1, "address_id": 1, "last_update": "2022-02-15T09:57:12+00:00"}'
   query: SELECT store_id, address_id FROM store ORDER BY store_id LIMIT 5
 edges:
 - relation: address_located_in_city

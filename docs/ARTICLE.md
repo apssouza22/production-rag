@@ -659,7 +659,7 @@ flowchart LR
 
 | Kind | Ontology field | What it carries |
 |---|---|---|
-| **Nodes** | `nodes[]` | One table each: human description, optional example row JSON, optional sample `SELECT` |
+| **Nodes** | `nodes[]` | One table each: human description, optional sample `SELECT` |
 | **Edges** | `edges[]` | Named relationship, `source_id` → `target_id`, prose join semantics, optional `JOIN` SQL pattern |
 | **Metrics** | `metrics[]` | Named analytic definitions tied to a `node_id`, full SQL (e.g. balance, counts), `embeddable` flag for future semantic use |
 
@@ -669,7 +669,7 @@ Table allowlisting is driven from the same file: `include_tables` defaults to `o
 
 **Why keep `list_tables` / `get_schema` if the ontology already describes the schema?**
 
-Because they answer different questions. Ontology carries *meaning* (join paths, business metrics, examples). Runtime introspection carries *truth* (exact column names after a migration, types, sample cell values). The generate node sees both: enriched system instructions plus the conversation history that already contains live schema tool output. If someone adds a column and forgets to update the YAML, introspection still works; if someone relies only on introspection, joins and metrics drift into one-off hallucinated SQL.
+Because they answer different questions. Ontology carries *meaning* (table descriptions, join paths, business metrics, query patterns). Runtime introspection carries *truth* (exact column names after a migration, types, and live sample rows—so the YAML does not need static example rows). The generate node sees both: enriched system instructions plus the conversation history that already contains live schema tool output. If someone adds a column and forgets to update the YAML, introspection still works; if someone relies only on introspection, joins and metrics drift into one-off hallucinated SQL.
 
 **Configuration**
 

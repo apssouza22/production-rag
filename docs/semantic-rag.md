@@ -183,7 +183,6 @@ erDiagram
     ONTOLOGY_NODE {
         string id "Table name (e.g. customer)"
         string description "Business meaning"
-        json example "Sample row JSON"
         string query "Canonical sample SELECT"
     }
     ONTOLOGY_ATTRIBUTE {
@@ -216,8 +215,9 @@ Every object carries service metadata designed specifically for LLM reasoning:
 
 - **`description`** — concise business semantics telling the model *when* and *why* to use a table, edge, or metric.
 - **`query` (few-shot SQL pattern)** — a working PostgreSQL query or `JOIN` template that acts as an in-context example, sharply reducing syntax and join-key errors.
-- **`example`** — a real JSON sample row so the model sees value formatting (e.g., uppercase actor names, timestamp formats, MPAA rating codes like `PG` or `R`).
 - **`embeddable` (`true`/`false`)** — flags which attributes carry meaningful natural-language text (such as film titles, descriptions, category names, or ratings) versus opaque identifiers, foreign keys, timestamps, or numeric amounts that should never be searched semantically.
+
+Static sample rows are deliberately omitted from ontology nodes: `sql_db_schema` fetches live DDL and 3 sample rows per selected table at query time, avoiding stale snapshots and redundant prompt tokens.
 
 Here is an abbreviated excerpt of how our rental-domain ontology encodes a table, a relationship, a column attribute, and a multi-CTE business metric:
 
@@ -225,7 +225,6 @@ Here is an abbreviated excerpt of how our rental-domain ontology encodes a table
 nodes:
   - id: customer
     description: Rental store customer account and contact profile.
-    example: '{"customer_id": 1, "store_id": 1, "first_name": "MARY", "last_name": "SMITH", "activebool": true}'
     query: SELECT customer_id, first_name, last_name, email, store_id FROM customer ORDER BY customer_id LIMIT 5
 
 edges:
@@ -303,7 +302,7 @@ For structured queries, the database agent uses three scoped tools over PostgreS
 - **`sql_db_schema`** — fetches exact DDL column types and 3 sample rows per selected table.
 - **`sql_db_query`** — executes SQL through a strict read-only guard that rejects empty queries, blocks all DDL/DML keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `TRUNCATE`, `GRANT`, `REVOKE`), and enforces that statements begin with `SELECT` or `WITH`.
 
-Why combine the YAML ontology with live introspection? Because they answer different questions: **the ontology supplies meaning** (canonical joins, business metrics, approved scope), while **introspection supplies ground truth** (exact column names, types, and live values after any database migration).
+Why combine the YAML ontology with live introspection? Because they answer different questions: **the ontology supplies meaning** (canonical joins, business metrics, approved scope), while **introspection supplies ground truth** (exact column names, types, and 3 live sample rows per table so the model sees current value formatting without duplicating static example rows in YAML).
 
 ### 3. Dual-Level Knowledge Graph & PathRAG Retrieval *(Optional Channel)*
 
