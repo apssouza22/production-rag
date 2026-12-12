@@ -74,8 +74,6 @@ def test_ask_graph_success_returns_structured_kg_hits(graph_ask_app: FastAPI) ->
             "execution_time": 1.0,
             "guardrail_score": 90,
             "retrieval_confidence": 0.8,
-            "answer_confidence": None,
-            "citation_valid": None,
             "abstained": False,
             "abstention_reason": None,
             "response_status": "answered",

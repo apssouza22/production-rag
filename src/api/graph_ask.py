@@ -14,7 +14,7 @@ async def ask_graph(
     graph_search: GraphSearchDep,
     settings: SettingsDep,
 ) -> GraphAskResponse:
-    """Agentic knowledge-graph search with grading, rewrite, and abstention."""
+    """Agentic knowledge-graph search with grading and query rewrite."""
     if not settings.kg.enabled:
         raise HTTPException(
             status_code=503,
@@ -59,8 +59,6 @@ async def ask_graph(
             reasoning_steps=result.get("reasoning_steps", []),
             retrieval_attempts=result.get("retrieval_attempts", 0),
             retrieval_confidence=result.get("retrieval_confidence"),
-            answer_confidence=result.get("answer_confidence"),
-            citation_valid=result.get("citation_valid"),
             abstained=result.get("abstained", False),
             abstention_reason=result.get("abstention_reason"),
             response_status=result.get("response_status", "answered"),

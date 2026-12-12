@@ -93,8 +93,6 @@ class GraphSearchService:
             "original_query": None,
             "rewritten_query": None,
             "retrieval_confidence": None,
-            "citation_validation": None,
-            "answer_judgement": None,
             "abstained": False,
             "abstention_reason": None,
             "response_status": None,
@@ -212,8 +210,6 @@ class GraphSearchService:
             "execution_time": execution_time,
             "guardrail_score": guardrail_result.score if guardrail_result else None,
             "retrieval_confidence": graph_result.get("retrieval_confidence") if graph_result else None,
-            "answer_confidence": self._extract_answer_confidence(graph_result),
-            "citation_valid": self._extract_citation_valid(graph_result),
             "abstained": bool(graph_result.get("abstained")) if graph_result else False,
             "abstention_reason": graph_result.get("abstention_reason") if graph_result else None,
             "response_status": graph_result.get("response_status", "answered") if graph_result else "answered",
@@ -268,32 +264,6 @@ class GraphSearchService:
                 urls.append(source["url"])
         return urls
 
-    @staticmethod
-    def _extract_answer_confidence(result: Optional[dict]) -> Optional[float]:
-        if not result:
-            return None
-        judgement = result.get("answer_judgement")
-        if judgement is None:
-            return None
-        if hasattr(judgement, "confidence"):
-            return judgement.confidence
-        if isinstance(judgement, dict):
-            return judgement.get("confidence")
-        return None
-
-    @staticmethod
-    def _extract_citation_valid(result: Optional[dict]) -> Optional[bool]:
-        if not result:
-            return None
-        citation_validation = result.get("citation_validation")
-        if citation_validation is None:
-            return None
-        if hasattr(citation_validation, "is_trustworthy"):
-            return citation_validation.is_trustworthy
-        if isinstance(citation_validation, dict):
-            return citation_validation.get("is_trustworthy")
-        return None
-
     def _extract_reasoning_steps(self, result: dict, guardrail_result=None) -> List[str]:
         steps = []
         retrieval_attempts = result.get("retrieval_attempts", 0)
@@ -326,22 +296,5 @@ class GraphSearchService:
 
         if result.get("messages"):
             steps.append("Generated answer from KG context")
-
-        citation_validation = result.get("citation_validation")
-        if citation_validation is not None:
-            is_valid = (
-                citation_validation.is_trustworthy
-                if hasattr(citation_validation, "is_trustworthy")
-                else citation_validation.get("is_trustworthy")
-            )
-            steps.append(f"Citation validation: {'passed' if is_valid else 'failed'}")
-
-        answer_judgement = result.get("answer_judgement")
-        if answer_judgement is not None:
-            verdict = answer_judgement.verdict if hasattr(answer_judgement, "verdict") else answer_judgement.get("verdict")
-            confidence = (
-                answer_judgement.confidence if hasattr(answer_judgement, "confidence") else answer_judgement.get("confidence")
-            )
-            steps.append(f"Answer judge: {verdict} (confidence {confidence:.2f})")
 
         return steps

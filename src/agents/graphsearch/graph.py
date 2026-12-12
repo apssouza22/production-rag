@@ -5,20 +5,15 @@ from typing import Dict, List, Optional, Union
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
 
-from src.agents.fusionsearch.abstention_decisions import decide_answer_judgement
-from src.agents.fusionsearch.citations import answer_indicates_insufficient_information, validate_citations
 from src.agents.fusionsearch.grading_decisions import decide_grade_documents
-from src.agents.fusionsearch.models import AnswerJudgement, GradingResult, SourceItem
+from src.agents.fusionsearch.models import GradingResult, SourceItem
 from src.agents.graphsearch.config import GraphConfig
 from src.agents.graphsearch.context import Context
 from src.agents.graphsearch.handlers import route_graph_search_failure
 from src.agents.graphsearch.prompts import (
-    ABSTENTION_CITATION_MESSAGE,
-    ABSTENTION_JUDGE_MESSAGE,
     ABSTENTION_MAX_ATTEMPTS_MESSAGE,
     ABSTENTION_RETRIEVAL_MESSAGE,
     GRAPH_GENERATE_ANSWER_PROMPT,
-    PARTIAL_ANSWER_NOTE,
     REWRITE_PROMPT,
 )
 from src.agents.graphsearch.state import AgentState
@@ -312,7 +307,7 @@ class GraphSearchGraph:
             "rewritten_query": rewritten_query,
         }
 
-    async def generate_answer(self, state: AgentState) -> Dict[str, List[AIMessage]]:
+    async def generate_answer(self, state: AgentState) -> Dict[str, Union[List[AIMessage], str, bool]]:
         logger.info("NODE: generate_answer")
         question = get_latest_query(state["messages"])
         context = get_latest_context(state["messages"]) or "No relevant knowledge graph context found."
@@ -334,63 +329,16 @@ class GraphSearchGraph:
                 f"{exc}\n\nPlease try again or rephrase your question."
             )
 
-        return {"messages": [AIMessage(content=answer)]}
-
-    async def validate_answer(self, state: AgentState) -> Dict[str, Union[List[AIMessage], str, bool, dict]]:
-        logger.info("NODE: validate_answer")
-        question = get_latest_query(state["messages"])
-        context = get_latest_context(state["messages"])
-        relevant_sources = state.get("relevant_sources", [])
-        answer = self._get_latest_ai_answer(state["messages"])
-
-        citation_result = None
-        if self.config.enable_citation_validation and not answer_indicates_insufficient_information(answer):
-            citation_result = validate_citations(answer, relevant_sources)
-            if not citation_result.is_trustworthy:
-                return {
-                    "messages": [AIMessage(content=ABSTENTION_CITATION_MESSAGE)],
-                    "citation_validation": citation_result,
-                    "abstained": True,
-                    "abstention_reason": "abstained_citation",
-                    "response_status": "abstained_citation",
-                }
-
-        judgement = None
-        if self.config.enable_abstention_judge:
-            judgement = await self._judge_answer(question, context, answer)
-            unsupported = judgement.verdict == "unsupported"
-            low_confidence = judgement.confidence < self.config.abstention_judge_threshold
-            if unsupported or low_confidence:
-                return {
-                    "messages": [AIMessage(content=ABSTENTION_JUDGE_MESSAGE)],
-                    "citation_validation": citation_result,
-                    "answer_judgement": judgement,
-                    "abstained": True,
-                    "abstention_reason": "abstained_judge",
-                    "response_status": "abstained_judge",
-                }
-            if judgement.verdict == "partial":
-                answer = f"{answer}{PARTIAL_ANSWER_NOTE}"
-
-        updates: Dict[str, Union[List[AIMessage], str, bool, dict]] = {
+        return {
+            "messages": [AIMessage(content=answer)],
             "response_status": "answered",
             "abstained": False,
         }
-        if citation_result is not None:
-            updates["citation_validation"] = citation_result
-        if judgement is not None:
-            updates["answer_judgement"] = judgement
-        if judgement is not None and judgement.verdict == "partial":
-            updates["messages"] = [AIMessage(content=answer)]
-
-        return updates
 
     async def abstain(self, state: AgentState) -> Dict[str, List[AIMessage]]:
         reason = state.get("abstention_reason") or "abstained_retrieval"
         message_by_reason = {
             "abstained_retrieval": ABSTENTION_RETRIEVAL_MESSAGE,
-            "abstained_citation": ABSTENTION_CITATION_MESSAGE,
-            "abstained_judge": ABSTENTION_JUDGE_MESSAGE,
             "max_retrieval_attempts_exhausted": ABSTENTION_MAX_ATTEMPTS_MESSAGE,
         }
         message = message_by_reason.get(reason, ABSTENTION_RETRIEVAL_MESSAGE)
@@ -400,31 +348,6 @@ class GraphSearchGraph:
             "abstention_reason": reason,
             "response_status": reason if reason.startswith("abstained") else "abstained_retrieval",
         }
-
-    async def _judge_answer(self, question: str, context: str, answer: str) -> AnswerJudgement:
-        try:
-            return await decide_answer_judgement(
-                question,
-                context,
-                answer,
-                self.config.settings,
-                self.model_name,
-                reasoning_effort=self._reasoning_effort,
-            )
-        except Exception as exc:
-            logger.error("Answer judge failed: %s", exc)
-            return AnswerJudgement(
-                verdict="partial",
-                confidence=0.5,
-                reasoning=f"Judge fallback after error: {exc}",
-            )
-
-    @staticmethod
-    def _get_latest_ai_answer(messages: list) -> str:
-        for message in reversed(messages):
-            if isinstance(message, AIMessage) and message.content:
-                return message.content if isinstance(message.content, str) else str(message.content)
-        return ""
 
     async def handle_failure(self, state: AgentState) -> Dict[str, List[AIMessage]]:
         fault = (state.get("metadata") or {}).get("fault_tolerance", {})
@@ -474,7 +397,6 @@ class GraphSearchGraph:
             .add_node("grade_documents", self.grade_documents)
             .add_node("rewrite_query", self.rewrite_query)
             .add_node("generate_answer", self.generate_answer)
-            .add_node("validate_answer", self.validate_answer)
             .add_node("abstain", self.abstain)
             .add_node("handle_failure", self.handle_failure, **no_fault_tolerance)
             .add_edge(START, "retrieve")
@@ -495,8 +417,7 @@ class GraphSearchGraph:
                 {"generate_answer": "generate_answer", "rewrite_query": "rewrite_query"},
             )
             .add_edge("rewrite_query", "retrieve")
-            .add_edge("generate_answer", "validate_answer")
-            .add_edge("validate_answer", END)
+            .add_edge("generate_answer", END)
             .add_edge("abstain", END)
             .add_edge("handle_failure", END)
         )

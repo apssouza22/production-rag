@@ -1,10 +1,7 @@
 from src.agents.fusionsearch.prompts import (
-    ABSTENTION_CITATION_MESSAGE,
-    ABSTENTION_JUDGE_MESSAGE,
     ABSTENTION_MAX_ATTEMPTS_MESSAGE,
     ABSTENTION_RETRIEVAL_MESSAGE,
     GRADE_DOCUMENTS_PROMPT,
-    PARTIAL_ANSWER_NOTE,
     REWRITE_PROMPT,
 )
 
@@ -19,7 +16,6 @@ User Question: {question}
 
 Instructions:
 - Provide a comprehensive, accurate answer based ONLY on the retrieved context
-- Every factual claim MUST include a citation in the format [Source: <paper title>] or the arXiv ID (e.g. 1706.03762)
 - If the context does not contain enough information, respond with:
   "I don't have sufficient information to answer this question."
 - If the context only partially answers the question, state what you know and explicitly note what is missing
@@ -29,12 +25,9 @@ Instructions:
 Answer:"""
 
 __all__ = [
-    "ABSTENTION_CITATION_MESSAGE",
-    "ABSTENTION_JUDGE_MESSAGE",
     "ABSTENTION_MAX_ATTEMPTS_MESSAGE",
     "ABSTENTION_RETRIEVAL_MESSAGE",
     "GRADE_DOCUMENTS_PROMPT",
     "GRAPH_GENERATE_ANSWER_PROMPT",
-    "PARTIAL_ANSWER_NOTE",
     "REWRITE_PROMPT",
 ]
