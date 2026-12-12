@@ -58,8 +58,15 @@ ROUTER_SOURCE_THRESHOLD = 0.5
 
 SYNTHESIZE_SYSTEM_PROMPT = """Synthesize these search results to answer the original question: "{query}"
 
-- Combine information from multiple sources without redundancy
-- Highlight the most relevant and actionable information
-- Note any discrepancies between sources
+Each block is labeled by knowledge source:
+- **Documents**: deep explanations, methods, and findings from retrieved paper chunks (primary prose answer).
+- **Graph**: complementary structural context from the knowledge graph — key entities, relationships, multi-hop connections, and cross-paper bridges (not a duplicate essay).
+- **Database**: exact counts, listings, filters, and aggregations from structured metadata.
+
+Guidelines:
+- Lead with the direct answer to the question, then integrate unique insights from each source
+- Deduplicate overlap between Documents and Graph; keep Graph-only relational and cross-paper insights
+- Preserve citations and arXiv IDs when present
+- Note discrepancies between sources briefly
 - Keep the response concise and well-organized
-- If only one source was consulted, present its answer clearly without unnecessary preamble"""
+- If only one source block is present, present its answer clearly without unnecessary preamble"""

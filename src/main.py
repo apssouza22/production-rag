@@ -72,12 +72,6 @@ async def lifespan(app: FastAPI):
         langfuse_tracer=app.state.langfuse_tracer,
         model=settings.agent_model,
     )
-    app.state.knowledge_router_service = make_knowledge_router_service(
-        agentic_rag_service=app.state.agentic_rag_service,
-        text_to_sql_service=app.state.text_to_sql_service,
-        langfuse_tracer=app.state.langfuse_tracer,
-        model=settings.agent_model,
-    )
 
     kg_retrieval_service = None
     app.state.kg_indexing_service = None
@@ -102,6 +96,14 @@ async def lifespan(app: FastAPI):
         logger.info(
             "KG services enabled (ingestion partition: %s)", settings.kg.ingestion_name or settings.opensearch.ingestion_name
         )
+
+    app.state.knowledge_router_service = make_knowledge_router_service(
+        agentic_rag_service=app.state.agentic_rag_service,
+        text_to_sql_service=app.state.text_to_sql_service,
+        langfuse_tracer=app.state.langfuse_tracer,
+        model=settings.agent_model,
+        graph_search_service=app.state.graph_search_service,
+    )
 
     app.state.rerank_search_service = make_rerank_search_service(
         paper_rrf_search=app.state.hybrid_rrf_search,
