@@ -286,10 +286,10 @@ Agent graphs do not implement their own model retry loops for inference failures
 **Configuration:**
 
 ```bash
-BIFROST_FALLBACK_MODELS=openai/gpt-5.6-luna,openai/gpt-4o-mini
+BIFROST_FALLBACK_MODELS=openai/gpt-6-luna,openai/gpt-4o-mini
 ```
 
-Entries without a `provider/` prefix are normalized for OpenAI-style model names (`gpt-5.6-luna` → `openai/gpt-5.6-luna`). The primary model from the call (`AGENT_MODEL` or the model passed into `generate()`) is always tried first; the chain only runs when that call fails.
+Entries without a `provider/` prefix are normalized for OpenAI-style model names (`gpt-6-luna` → `openai/gpt-6-luna`). The primary model from the call (`AGENT_MODEL` or the model passed into `generate()`) is always tried first; the chain only runs when that call fails.
 
 **What this buys you in production.** When OpenAI has an incident, requests can land on a secondary model in `BIFROST_FALLBACK_MODELS`. Answers may get worse; the service stays up.
 
@@ -324,11 +324,11 @@ BIFROST_HOST=http://localhost:8090          # http://bifrost:8080 inside compose
 BIFROST_API_KEY=sk-bf-agent-1-dev           # default for /ask, ping
 BIFROST_API_KEY_AGENT_1=sk-bf-agent-1-dev   # Agentic RAG
 BIFROST_API_KEY_AGENT_2=sk-bf-agent-2-dev   # router + SQL
-BIFROST_FALLBACK_MODELS=openai/gpt-5.6-luna,openai/gpt-4o-mini
+BIFROST_FALLBACK_MODELS=openai/gpt-6-luna,openai/gpt-4o-mini
 
 ```
 
-Provider routing lives in `bifrost/config.json`. OpenAI is registered as the upstream provider. Each virtual key's `provider_configs` set weights and `allowed_models` — agent-1 can reach `gpt-5.6-luna`, `gpt-4o-mini`, and `gpt-4o`; agent-2 is restricted to `gpt-5.6-luna` and `gpt-4o-mini`.
+Provider routing lives in `bifrost/config.json`. OpenAI is registered as the upstream provider. Each virtual key's `provider_configs` set weights and `allowed_models` — agent-1 can reach `gpt-6-luna`, `gpt-4o-mini`, and `gpt-4o`; agent-2 is restricted to `gpt-6-luna` and `gpt-4o-mini`.
 
 One config detail worth knowing if you edit governance by hand: with `config_store` enabled (SQLite here), `key_ids` must be `["*"]` to allow provider keys, not human-readable names like `openai-key-1`. Name-based `key_ids` fail at sync with `could not resolve keys` because the store resolves database IDs, not provider key names. Model restrictions still apply via `allowed_models`; with one key per provider, `["*"]` is equivalent to pinning a specific key.
 
@@ -351,7 +351,7 @@ The governance block in config looks like this (abbreviated):
         "name": "agent-1",
         "value": "sk-bf-agent-1-dev",
         "provider_configs": [
-          { "provider": "openai", "weight": 1.0, "allowed_models": ["gpt-5.6-luna", "gpt-4o-mini", "gpt-4o"], "key_ids": ["*"] }
+          { "provider": "openai", "weight": 1.0, "allowed_models": ["gpt-6-luna", "gpt-4o-mini", "gpt-4o"], "key_ids": ["*"] }
         ],
         "rate_limit_id": "rate-limit-agent-1"
       },
@@ -360,7 +360,7 @@ The governance block in config looks like this (abbreviated):
         "name": "agent-2",
         "value": "sk-bf-agent-2-dev",
         "provider_configs": [
-          { "provider": "openai", "weight": 1.0, "allowed_models": ["gpt-5.6-luna", "gpt-4o-mini"], "key_ids": ["*"] }
+          { "provider": "openai", "weight": 1.0, "allowed_models": ["gpt-6-luna", "gpt-4o-mini"], "key_ids": ["*"] }
         ],
         "rate_limit_id": "rate-limit-agent-2"
       }

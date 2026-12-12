@@ -45,6 +45,6 @@ def test_settings_llm_defaults():
     settings = Settings()
 
     assert settings.llm_fallback_models
-    assert settings.agent_model == "gpt-5.6-luna"
+    assert settings.agent_model == "gpt-6-luna"
     assert settings.reasoning_effort == "low"
     assert settings.llm_request_timeout == 300

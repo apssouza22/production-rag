@@ -232,9 +232,9 @@ class Settings(BaseConfigSettings):
 
     openai_api_key: str = ""
     openai_base_url: str | None = None
-    # Comma-separated model fallbacks when the primary model fails (e.g. gpt-5.6-luna,gpt-4o-mini)
-    llm_fallback_models: str = "gpt-5.6-luna,gpt-4o-mini"
-    agent_model: str = "gpt-5.6-luna"
+    # Comma-separated model fallbacks when the primary model fails (e.g. gpt-6-luna,gpt-4o-mini)
+    llm_fallback_models: str = "gpt-6-luna,gpt-4o-mini"
+    agent_model: str = "gpt-6-luna"
     # Empty uses agent_model. OpenAI Decisions models may differ from chat models.
     decisions_model: str = ""
     decisions_provider: Literal["openai", "typesafe"] = "openai"

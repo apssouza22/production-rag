@@ -53,11 +53,6 @@ class ExperimentRunner(EvalRunner):
         self.force_ingest = force_ingest
         self.regenerate_queries = regenerate_queries
 
-        if self.settings.retrieval_mode in ("kg", "pathrag") and not self.app_settings.kg.enabled:
-            self.app_settings.kg.enabled = True
-        if self.settings.retrieval_mode == "pathrag" and not self.app_settings.kg.path_retrieval_enabled:
-            self.app_settings.kg.path_retrieval_enabled = True
-
         self.chat_model = make_eval_chat_model(
             model=self.settings.evaluation_llm,
             api_key=self.settings.judge_api_key,

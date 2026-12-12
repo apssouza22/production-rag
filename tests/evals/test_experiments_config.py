@@ -217,6 +217,21 @@ def test_materialize_experiment_app_settings_uses_file_kg_and_partition(
     assert app.opensearch.ingestion_name == "kg-partition"
 
 
+def test_build_run_config_auto_enables_kg_for_kg_retrieval_mode(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config_path = tmp_path / "experiment-config.json"
+    config_path.write_text(json.dumps({"experiment": {"retrieval_mode": "kg"}}), encoding="utf-8")
+    monkeypatch.delenv("KG__ENABLED", raising=False)
+
+    run_config = build_run_config(config_path)
+
+    assert run_config.kg.enabled is True
+    assert os.environ["KG__ENABLED"] == "true"
+    app = materialize_experiment_app_settings(run_config)
+    assert app.kg.enabled is True
+
+
 def test_sync_experiment_partition_sets_kg_ingestion_for_kg_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

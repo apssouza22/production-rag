@@ -7,58 +7,63 @@ import pytest
 from evals.core.evaluator import EvaluationItemResult, EvaluationResponse
 from evals.core.report_publisher import make_null_report_publisher
 from evals.core.schemas import EvalSample, MetricResult
-from evals.experiments.config import ExperimentRunConfig, ExperimentSettings, QuerySettings
+from evals.experiments.config import (
+    ExperimentRunConfig,
+    ExperimentSettings,
+    QuerySettings,
+    materialize_experiment_app_settings,
+)
 from evals.experiments.runner import ExperimentRunner
 from evals.experiments.schemas import ExperimentQuery
-from src.config import ChunkingSettings, PDFParserSettings
+from src.config import ChunkingSettings, KGSettings, PDFParserSettings
 
 
-def test_runner_rejects_pathrag_when_path_retrieval_disabled() -> None:
-    run_config = ExperimentRunConfig(
+def _run_config(**experiment_kwargs: object) -> ExperimentRunConfig:
+    return ExperimentRunConfig(
         pdf_parser=PDFParserSettings(),
         chunking=ChunkingSettings(),
+        kg=KGSettings(),
         query=QuerySettings(),
-        experiment=ExperimentSettings(retrieval_mode="pathrag"),
+        experiment=ExperimentSettings(**experiment_kwargs),
         config_path=Path("evals/experiments/data/settings/experiment-config.json"),
     )
-    app_settings = Mock()
-    app_settings.kg.enabled = True
-    app_settings.kg.path_retrieval_enabled = False
+
+
+def test_materialize_enables_kg_when_retrieval_mode_is_kg() -> None:
+    run_config = _run_config(retrieval_mode="kg")
+    app_settings = materialize_experiment_app_settings(run_config)
+
+    assert app_settings.kg.enabled is True
+
+
+def test_materialize_enables_path_retrieval_for_pathrag_mode() -> None:
+    run_config = _run_config(retrieval_mode="pathrag")
+    app_settings = materialize_experiment_app_settings(run_config)
+
+    assert app_settings.kg.enabled is True
+    assert app_settings.kg.path_retrieval_enabled is True
+
+
+def test_runner_wires_kg_retrieval_when_mode_is_kg() -> None:
+    run_config = _run_config(retrieval_mode="kg")
 
     with (
-        patch("evals.experiments.runner.get_app_settings", return_value=app_settings),
-        pytest.raises(RuntimeError, match="pathrag requires KG__PATH_RETRIEVAL_ENABLED"),
+        patch("evals.experiments.runner.make_hybrid_rrf_search", return_value=Mock()),
+        patch("evals.experiments.runner.make_dual_level_kg_retrieval_service", return_value=Mock()) as make_kg,
+        patch("evals.experiments.runner.make_rerank_search_service", return_value=Mock()),
+        patch("evals.experiments.runner.make_embeddings_service"),
+        patch("evals.experiments.runner.make_reranker_client"),
+        patch("evals.experiments.runner.make_eval_chat_model", return_value=Mock()),
+        patch("evals.experiments.runner.make_database"),
     ):
         ExperimentRunner(run_config=run_config, metrics=[])
 
-
-def test_runner_rejects_kg_mode_when_kg_disabled() -> None:
-    run_config = ExperimentRunConfig(
-        pdf_parser=PDFParserSettings(),
-        chunking=ChunkingSettings(),
-        query=QuerySettings(),
-        experiment=ExperimentSettings(retrieval_mode="kg"),
-        config_path=Path("evals/experiments/data/settings/experiment-config.json"),
-    )
-    app_settings = Mock()
-    app_settings.kg.enabled = False
-
-    with (
-        patch("evals.experiments.runner.get_app_settings", return_value=app_settings),
-        pytest.raises(RuntimeError, match="retrieval_mode=kg"),
-    ):
-        ExperimentRunner(run_config=run_config, metrics=[])
+    make_kg.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_experiment_report_metadata_includes_retrieval_mode() -> None:
-    run_config = ExperimentRunConfig(
-        pdf_parser=PDFParserSettings(),
-        chunking=ChunkingSettings(),
-        query=QuerySettings(),
-        experiment=ExperimentSettings(retrieval_mode="rrf"),
-        config_path=Path("evals/experiments/data/settings/experiment-config.json"),
-    )
+    run_config = _run_config(retrieval_mode="rrf")
     sample = EvalSample(
         input="What is X?",
         output="X is described in the paper.",

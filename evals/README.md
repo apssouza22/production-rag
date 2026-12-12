@@ -167,7 +167,7 @@ Environment variables still override individual fields when set:
 | `EXPERIMENT_QUESTIONS_PER_PAPER` | Questions generated per paper (default: `4`) |
 | `EXPERIMENT_CHUNKS_PER_PAPER` | Chunks shown to the generator per paper (default: `12`) |
 | `EXPERIMENT_TOP_K` | Contexts retrieved per query (default: `5`) |
-| `EXPERIMENT_RETRIEVAL_MODE` | `rrf` (hybrid + optional Jina rerank) or `kg` (dual-level graph retrieval; requires `KG__ENABLED=true`) |
+| `EXPERIMENT_RETRIEVAL_MODE` | `rrf` (hybrid + optional Jina rerank) or `kg` / `pathrag` (dual-level graph retrieval; sets `KG__ENABLED=true` automatically, and `KG__PATH_RETRIEVAL_ENABLED=true` for `pathrag`) |
 | `EXPERIMENT_JUDGE_BACKEND` | `decisions` (recommended) or `ragas` for the four retrieval judges |
 
 ### Usage

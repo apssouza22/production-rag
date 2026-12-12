@@ -30,7 +30,7 @@ class GraphConfig(BaseModel):
     abstention_judge_threshold: float = 0.6
     enable_citation_validation: bool = True
     enable_abstention_judge: bool = True
-    model: str = "gpt-5.6-luna"
+    model: str = "gpt-6-luna"
     temperature: float = 0.0
     top_k: int = 3
     use_hybrid: bool = True

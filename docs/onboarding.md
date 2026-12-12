@@ -308,8 +308,8 @@ All generation and agent calls use the [OpenAI API](https://platform.openai.com/
 
 ```bash
 OPENAI_API_KEY=your_openai_api_key_here
-AGENT_MODEL=gpt-5.6-luna
-LLM_FALLBACK_MODELS=gpt-5.6-luna,gpt-4o-mini
+AGENT_MODEL=gpt-6-luna
+LLM_FALLBACK_MODELS=gpt-6-luna,gpt-4o-mini
 LLM_REQUEST_TIMEOUT=300
 REASONING_EFFORT=low
 ```
@@ -420,9 +420,9 @@ The agentic RAG path does not use KG retrieval yet (Phase 3).
 | `LANGFUSE__PUBLIC_KEY` / `SECRET_KEY` | Optional | Tracing (create in Langfuse Cloud → Settings → API Keys) |
 | `LANGFUSE__HOST` | Optional | Langfuse Cloud URL (`https://cloud.langfuse.com` or `https://us.cloud.langfuse.com`) |
 | `OPENAI_API_KEY` | Yes | OpenAI API key for all LLM calls |
-| `LLM_FALLBACK_MODELS` | Optional | Comma-separated fallback models (default `gpt-5.6-luna,gpt-4o-mini`) |
+| `LLM_FALLBACK_MODELS` | Optional | Comma-separated fallback models (default `gpt-6-luna,gpt-4o-mini`) |
 | `LLM_REQUEST_TIMEOUT` | Optional | Generation timeout in seconds (default `300`) |
-| `AGENT_MODEL` | Optional | Model used by agent graphs (default `gpt-5.6-luna`) |
+| `AGENT_MODEL` | Optional | Model used by agent graphs (default `gpt-6-luna`) |
 | `REASONING_EFFORT` | Optional | Reasoning effort for GPT-5.x models (default `low`) |
 | `CHUNKING__*` | Optional | Chunk size, overlap, and contextualization tuning |
 | `KG__ENABLED` | Optional | Dual-level KG indexing/retrieval (default `false`) |

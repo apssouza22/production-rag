@@ -69,11 +69,11 @@ def format_kg_context(
 
     sections = []
     if entities_block:
-        sections.append(f"--- Entities (KG) ---\n{entities_block}")
+        sections.append(f"\n\n### Entities (KG) ###\n{entities_block}")
     if relations_block:
-        sections.append(f"--- Relations (KG) ---\n{relations_block}")
+        sections.append(f"\n\n### Relations (KG) ###\n{relations_block}")
     if paths_block and paths:
-        sections.append(f"--- Relations (KG paths) ---\n{paths_block}")
+        sections.append(f"\n\n### Relations (KG paths) ###\n{paths_block}")
     if chunk_parts:
-        sections.append(f"--- Evidence chunks ---\n".join(chunk_parts))
-    return "\n\n".join(sections)
+        sections.append(f"\n\n### Evidence chunks ###\n".join(chunk_parts))
+    return "".join(sections)
