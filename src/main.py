@@ -8,17 +8,29 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from src.agents.fusionsearch.factory import make_agentic_rag_service
+from src.agents.graphsearch import make_graph_search_service
 from src.agents.knowledgerouter import make_knowledge_router_service
 from src.agents.texttosql import make_text_to_sql_service
-from src.api import agentic_ask, hybrid_search, kg_retrieval, kg_visualization, knowledge_router, ping, rerank_search, text_to_sql
+from src.api import (
+    agentic_ask,
+    graph_ask,
+    hybrid_search,
+    kg_retrieval,
+    kg_visualization,
+    knowledge_router,
+    ping,
+    rerank_search,
+    text_to_sql,
+)
 from src.config import get_settings
 from src.domain.arxiv.factory import make_arxiv_client
 from src.domain.db.factory import make_database
-from src.domain.jinaai.factory import make_embeddings_service, make_reranker_client
+from src.domain.jinaai.factory import make_reranker_client
 from src.domain.kg.factory import make_dual_level_kg_retrieval_service, make_kg_indexing_service
 from src.domain.pdf_parser.factory import make_pdf_parser_service
 from src.domain.rrf.factory import make_hybrid_rrf_search
 from src.domain.search.factory import make_rerank_search_service
+from src.platform.embeddings import make_embeddings_service
 from src.platform.langfuse.factory import make_langfuse_tracer
 
 # Setup logging
@@ -70,6 +82,7 @@ async def lifespan(app: FastAPI):
     kg_retrieval_service = None
     app.state.kg_indexing_service = None
     app.state.kg_retrieval_service = None
+    app.state.graph_search_service = None
     if settings.kg.enabled:
         app.state.kg_indexing_service = make_kg_indexing_service(
             database=app.state.database,
@@ -81,6 +94,11 @@ async def lifespan(app: FastAPI):
             reranker_client=app.state.reranker_service,
         )
         app.state.kg_retrieval_service = kg_retrieval_service
+        app.state.graph_search_service = make_graph_search_service(
+            kg_retrieval_service=kg_retrieval_service,
+            langfuse_tracer=app.state.langfuse_tracer,
+            model=settings.agent_model,
+        )
         logger.info(
             "KG services enabled (ingestion partition: %s)", settings.kg.ingestion_name or settings.opensearch.ingestion_name
         )
@@ -111,6 +129,7 @@ app.include_router(ping.router, prefix="/api/v1")  # Health check endpoint
 app.include_router(hybrid_search.router, prefix="/api/v1")  # Search chunks with BM25/hybrid
 app.include_router(rerank_search.router, prefix="/api/v1")  # Search with optional Jina reranking
 app.include_router(agentic_ask.router)  # Agentic RAG with intelligent retrieval
+app.include_router(graph_ask.router)  # Agentic KG graph search
 app.include_router(text_to_sql.router)  # Text-to-SQL agent over PostgreSQL
 app.include_router(knowledge_router.router)  # Knowledge router across retrieval agents
 app.include_router(kg_retrieval.router, prefix="/api/v1")  # Dual-level KG debug retrieval

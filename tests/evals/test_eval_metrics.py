@@ -3,6 +3,7 @@
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from evals.core.eval_settings import EvalJudgeSettings
 from evals.core.metrics import PromptMetric
 from evals.core.ragas_metrics import (
     ContextPrecisionMetric,
@@ -16,7 +17,6 @@ from evals.core.ragas_metrics import (
 )
 from evals.core.schemas import EvalSample
 from evals.live_req_evals.schemas import ScoreSchema
-from evals.core.eval_settings import EvalJudgeSettings
 
 
 @pytest.mark.asyncio

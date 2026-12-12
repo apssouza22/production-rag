@@ -45,11 +45,17 @@ def mock_opensearch_client(mock_paper_rrf_search):
 
 
 @pytest.fixture
-def mock_jina_embeddings_client():
-    """Mock Jina embeddings client."""
+def mock_embeddings_client():
+    """Mock embeddings client."""
     client = AsyncMock()
     client.embed_query = AsyncMock(return_value=[0.1] * 1024)
     return client
+
+
+@pytest.fixture
+def mock_jina_embeddings_client(mock_embeddings_client):
+    """Backward-compatible alias for mock_embeddings_client."""
+    return mock_embeddings_client
 
 
 @pytest.fixture

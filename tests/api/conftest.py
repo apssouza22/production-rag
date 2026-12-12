@@ -28,6 +28,7 @@ async def client():
         patch("src.main.make_hybrid_rrf_search") as mock_paper_search,
         patch("src.main.make_kg_indexing_service", return_value=None),
         patch("src.main.make_dual_level_kg_retrieval_service", return_value=None),
+        patch("src.main.make_graph_search_service", return_value=None),
         patch("src.main.make_text_to_sql_service", return_value=MagicMock()),
         patch("src.main.make_knowledge_router_service", return_value=MagicMock()),
         patch("src.domain.arxiv.factory.make_arxiv_client") as mock_arxiv,

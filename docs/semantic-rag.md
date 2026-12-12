@@ -359,8 +359,8 @@ flowchart TD
 ```mermaid
 flowchart LR
     S(["Start"]) --> LT["list_tables<br/>(allowlisted from ontology)"]
-    LT --> CGS["call_get_schema<br/>select relevant tables"]
-    CGS --> GS["get_schema<br/>live DDL + 3 sample rows"]
+    LT --> RS["request_schema<br/>select relevant tables"]
+    RS --> RSc["run_schema<br/>live DDL + 3 sample rows"]
     GS --> GQ["generate_query<br/>Ontology + Schema -> structured thought + SQL or final_answer"]
     GQ --> DEC{"SQL tool call<br/>& loops < 5?"}
     DEC -->|"no"| E(["End: Final Answer"])
@@ -410,7 +410,7 @@ Let's trace three concrete questions through the live playbooks.
 **User question:** *"Which city has the most customers? Return the city name and customer count."*
 
 1. **Routing**: The Knowledge Router detects aggregation and ranking signals (`most`, `count`) and routes solely to the `database` agent.
-2. **Introspection**: `list_tables` returns the 15 allowlisted tables; `call_get_schema` selects `customer`, `address`, and `city` based on the ontology edges `customer_has_address` and `address_located_in_city`, and `get_schema` pulls exact column definitions and sample rows.
+2. **Introspection**: `list_tables` returns the 15 allowlisted tables; `request_schema` selects `customer`, `address`, and `city` based on the ontology edges `customer_has_address` and `address_located_in_city`, and `run_schema` pulls exact column definitions and sample rows.
 3. **Ontology-Guided SQL Generation**: Using the canonical join patterns from the ontology, `generate_query` emits:
    ```sql
    SELECT ci.city, COUNT(*) AS customer_count

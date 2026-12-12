@@ -12,6 +12,7 @@ from ragas.metrics.collections import (
     Faithfulness,
 )
 
+from evals.core.eval_settings import EvalJudgeSettings, get_eval_judge_settings
 from evals.core.judge.engine import EvalJudgeEngine
 from evals.core.judge.scorers import (
     score_context_precision,
@@ -23,7 +24,6 @@ from evals.core.judge.scorers import (
 from evals.core.llm import RagasChatModel
 from evals.core.metrics import Metric, SampleField
 from evals.core.schemas import EvalSample, MetricResult
-from evals.core.eval_settings import EvalJudgeSettings, get_eval_judge_settings
 
 JudgeBackend = Literal["decisions", "ragas"]
 

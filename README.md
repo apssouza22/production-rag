@@ -73,7 +73,8 @@ cp .env.example .env
 ```
 
 **Key Variables:**
-- `JINA_API_KEY` - Required for hybrid search embeddings and reranking
+- `OPENAI_API_KEY` - LLM calls and default embeddings (`text-embedding-3-small`)
+- `JINA_API_KEY` - Required for Jina reranking (optional embeddings via `EMBEDDINGS__PROVIDER=jina`)
 - `LANGFUSE__PUBLIC_KEY` & `LANGFUSE__SECRET_KEY` - Optional, enables Langfuse Cloud tracing at https://cloud.langfuse.com
 
 **Complete Configuration:** See [.env.example](.env.example) for all available options and detailed documentation.

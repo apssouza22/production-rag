@@ -1,8 +1,8 @@
 import logging
 from typing import Dict, List, Optional
 
-from src.domain.jinaai.jina_client import JinaEmbeddingsClient
 from src.domain.rrf import HybridRrfSearch
+from src.platform.embeddings.protocol import EmbeddingsClient
 
 from .chunk_contextualizer import ChunkContextualizer
 from .text_chunker import TextChunker
@@ -23,7 +23,7 @@ class HybridIndexingService:
     def __init__(
         self,
         chunker: TextChunker,
-        embeddings_client: JinaEmbeddingsClient,
+        embeddings_client: EmbeddingsClient,
         paper_rrf_search: HybridRrfSearch,
         contextualizer: Optional[ChunkContextualizer] = None,
     ):

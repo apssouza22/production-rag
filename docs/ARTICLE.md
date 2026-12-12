@@ -623,8 +623,8 @@ The SQL branch is its own graph, and it is more careful than "LLM writes SQL, we
 ```mermaid
 flowchart LR
     S(["start"]) --> LT["list_tables"]
-    LT --> CS["call_get_schema"]
-    CS --> GS["get_schema"]
+    LT --> RS["request_schema"]
+    RS --> RSc["run_schema"]
     GS --> GQ["generate_query"]
     GQ --> D{"tool call?"}
     D -->|"no"| E(["end"])
@@ -633,7 +633,7 @@ flowchart LR
     RQ --> GQ
 ```
 
-The graph still introspects the live database on every run: `list_tables` and `get_schema` pull current table names, column types, and a few sample rows through LangChain's SQL toolkit. That keeps the agent aligned with migrations. Ontology and introspection are complementary, not either/or — see below.
+The graph still introspects the live database on every run: `list_tables` lists allowlisted tables; `request_schema` lets the LLM pick which tables need DDL, and `run_schema` pulls current column types and a few sample rows through LangChain's SQL toolkit. That keeps the agent aligned with migrations. Ontology and introspection are complementary, not either/or — see below.
 
 Every generated statement passes through a dedicated review node before execution. Results loop back to the generator, so the agent can correct itself after an empty or malformed result. `max_query_loops` (default 5) caps how many times that cycle can run.
 
@@ -651,7 +651,7 @@ flowchart LR
     ENV["TEXT_TO_SQL__ONTOLOGY_PATH<br/>optional override"] --> LOAD
     FACTORY["make_text_to_sql_service()"] --> LOAD
     FACTORY --> TOOLS["sql tools<br/>include_tables = node ids"]
-    TOOLS --> GRAPH["LangGraph<br/>list_tables → get_schema → generate → check → run"]
+    TOOLS --> GRAPH["LangGraph<br/>list_tables → request_schema → run_schema → generate → check → run"]
     PROMPT --> GRAPH
 ```
 
@@ -667,7 +667,7 @@ At factory time, `make_text_to_sql_service()` loads the YAML, calls `ontology.fo
 
 Table allowlisting is driven from the same file: `include_tables` defaults to `ontology.table_names()` (15 base tables in Pagila), which also configures LangChain's `SQLDatabase` so the agent cannot query outside the curated surface.
 
-**Why keep `list_tables` / `get_schema` if the ontology already describes the schema?**
+**Why keep `list_tables` / `request_schema` / `run_schema` if the ontology already describes the schema?**
 
 Because they answer different questions. Ontology carries *meaning* (table descriptions, join paths, business metrics, query patterns). Runtime introspection carries *truth* (exact column names after a migration, types, and live sample rows—so the YAML does not need static example rows). The generate node sees both: enriched system instructions plus the conversation history that already contains live schema tool output. If someone adds a column and forgets to update the YAML, introspection still works; if someone relies only on introspection, joins and metrics drift into one-off hallucinated SQL.
 
