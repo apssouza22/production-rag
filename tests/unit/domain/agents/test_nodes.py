@@ -34,7 +34,7 @@ class TestRetrieveNode:
             "retrieval_attempts": 0,
         }
 
-        result = await graph.retrieve(state)
+        result = await graph.prepare_kg_tool_call(state)
 
         assert result["retrieval_attempts"] == 1
         assert isinstance(result["messages"][0], AIMessage)
@@ -47,7 +47,7 @@ class TestRetrieveNode:
             "retrieval_attempts": 2,
         }
 
-        result = await graph.retrieve(state)
+        result = await graph.prepare_kg_tool_call(state)
 
         content_lower = result["messages"][0].content.lower()
         assert "don't have enough information" in content_lower

@@ -28,7 +28,7 @@
 
 ---
 
-One of the most common tasks for an AI assistant is answering questions across an organization's knowledge: technical papers, operational databases, support wikis, and domain catalogs.
+One of the most common tasks for an AI agent is answering questions across an organization's knowledge: technical papers, operational databases, support wikis, and domain catalogs.
 
 Today, that capability is almost always built with Retrieval-Augmented Generation (RAG). The recipe looks deceptively simple: chunk documents, embed them into a vector store, fetch the top-N passages for a user query, and ask a language model to write an answer.
 
@@ -83,7 +83,7 @@ All three failure modes trace back to one reality: language models do not posses
 To an LLM, facts, business formulas, and table relationships are statistical patterns compressed into weights. Without external structure, the model predicts plausible continuations rather than executing formal logic. In practice, that surfaces as:
 
 - **Invented joins or columns** when translating questions into database queries.
-- **Drifting business definitions** (computing "customer balance" one way on Monday and another way on Tuesday).
+- **Inconsistent business formulas**—improvising how derived metrics like "customer balance" are calculated on every request, such as including late fees on one run and omitting them on the next.
 - **Hallucination laundering**—wrapping weakly related passages in polished prose and convincing citation formatting.
 - **Inability to know when to stop**—answering off-topic or unsupported questions from whatever chunks happened to rank highest.
 
@@ -215,7 +215,7 @@ Every object carries service metadata designed specifically for LLM reasoning:
 
 - **`description`** — concise business semantics telling the model *when* and *why* to use a table, edge, or metric.
 - **`query` (few-shot SQL pattern)** — a working PostgreSQL query or `JOIN` template that acts as an in-context example, sharply reducing syntax and join-key errors.
-- **`embeddable` (`true`/`false`)** — flags which attributes carry meaningful natural-language text (such as film titles, descriptions, category names, or ratings) versus opaque identifiers, foreign keys, timestamps, or numeric amounts that should never be searched semantically.
+- **`embeddable` (`true`/`false`)** — indicates whether vector search is available for the field.
 
 Static sample rows are deliberately omitted from ontology nodes: `sql_db_schema` fetches live DDL and 3 sample rows per selected table at query time, avoiding stale snapshots and redundant prompt tokens.
 
@@ -259,7 +259,7 @@ attributes:
   - node_id: film
     attribute: rating
     description: MPAA content rating (G, PG, PG-13, R, NC-17).
-    embeddable: true
+    embeddable: false
   - node_id: film
     attribute: rental_rate
     description: Rental rate; Decimal amount.

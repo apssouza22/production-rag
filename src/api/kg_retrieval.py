@@ -30,7 +30,7 @@ async def kg_retrieval_debug(
         raise HTTPException(status_code=503, detail="KG retrieval service is not initialized")
 
     logger.info("KG debug retrieval: %s...", body.query[:80])
-    result = await service.retrieve(
+    result = await service.prepare_kg_tool_call(
         body.query,
         top_k_entities=body.top_k_entities,
         top_k_relations=body.top_k_relations,

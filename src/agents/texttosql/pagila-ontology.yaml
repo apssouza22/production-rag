@@ -267,11 +267,11 @@ attributes:
 - node_id: actor
   attribute: first_name
   description: First name; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: actor
   attribute: last_name
   description: Last name; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: actor
   attribute: last_update
   description: Last update; Timestamp with time zone.
@@ -283,15 +283,15 @@ attributes:
 - node_id: address
   attribute: address
   description: Address; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: address
   attribute: address2
   description: Address2; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: address
   attribute: district
   description: District; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: address
   attribute: city_id
   description: Foreign key to city.
@@ -299,11 +299,11 @@ attributes:
 - node_id: address
   attribute: postal_code
   description: Postal code; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: address
   attribute: phone
   description: Phone; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: address
   attribute: last_update
   description: Last update; Timestamp with time zone.
@@ -315,7 +315,7 @@ attributes:
 - node_id: category
   attribute: name
   description: Name; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: category
   attribute: last_update
   description: Last update; Timestamp with time zone.
@@ -327,7 +327,7 @@ attributes:
 - node_id: city
   attribute: city
   description: City; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: city
   attribute: country_id
   description: Foreign key to country.
@@ -343,7 +343,7 @@ attributes:
 - node_id: country
   attribute: country
   description: Country; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: country
   attribute: last_update
   description: Last update; Timestamp with time zone.
@@ -359,15 +359,15 @@ attributes:
 - node_id: customer
   attribute: first_name
   description: First name; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: customer
   attribute: last_name
   description: Last name; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: customer
   attribute: email
   description: Email; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: customer
   attribute: address_id
   description: Foreign key to address.
@@ -395,11 +395,11 @@ attributes:
 - node_id: film
   attribute: title
   description: Title; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: film
   attribute: description
   description: Description; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: film
   attribute: release_year
   description: Release year; Integer value.
@@ -431,7 +431,7 @@ attributes:
 - node_id: film
   attribute: rating
   description: MPAA content rating (G, PG, PG-13, R, NC-17).
-  embeddable: true
+  embeddable: false
 - node_id: film
   attribute: last_update
   description: Last update; Timestamp with time zone.
@@ -439,11 +439,11 @@ attributes:
 - node_id: film
   attribute: special_features
   description: Special features; Array value.
-  embeddable: true
+  embeddable: false
 - node_id: film
   attribute: fulltext
   description: Fulltext; Full-text search vector.
-  embeddable: true
+  embeddable: false
 - node_id: film_actor
   attribute: actor_id
   description: Foreign key to actor.
@@ -491,7 +491,7 @@ attributes:
 - node_id: language
   attribute: name
   description: Name; Fixed-length text.
-  embeddable: true
+  embeddable: false
 - node_id: language
   attribute: last_update
   description: Last update; Timestamp with time zone.
@@ -555,11 +555,11 @@ attributes:
 - node_id: staff
   attribute: first_name
   description: First name; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: staff
   attribute: last_name
   description: Last name; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: staff
   attribute: address_id
   description: Foreign key to address.
@@ -567,7 +567,7 @@ attributes:
 - node_id: staff
   attribute: email
   description: Email; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: staff
   attribute: store_id
   description: Foreign key to store.
@@ -579,11 +579,11 @@ attributes:
 - node_id: staff
   attribute: username
   description: Username; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: staff
   attribute: password
   description: Password; Text value.
-  embeddable: true
+  embeddable: false
 - node_id: staff
   attribute: last_update
   description: Last update; Timestamp with time zone.

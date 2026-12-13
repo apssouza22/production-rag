@@ -118,7 +118,7 @@ class GraphSearchGraph:
             return
         self.langfuse_tracer.end_span(span, output=output, metadata=metadata)
 
-    async def retrieve(self, state: AgentState) -> Dict[str, Union[int, str, list]]:
+    async def prepare_kg_tool_call(self, state: AgentState) -> Dict[str, Union[int, str, list]]:
         logger.info("NODE: retrieve (graphsearch)")
         start_time = time.time()
         messages = state["messages"]
@@ -457,7 +457,7 @@ class GraphSearchGraph:
         no_fault_tolerance, fault_tolerance = self._configure_fault_tolerance(workflow)
 
         (
-            workflow.add_node("retrieve", self.retrieve)
+            workflow.add_node("retrieve", self.prepare_kg_tool_call)
             .add_tool_node("tool_retrieve", [retriever_tool], **fault_tolerance)
             .add_node("check_retrieval_score", self.check_retrieval_score)
             .add_node("grade_documents", self.grade_documents)
