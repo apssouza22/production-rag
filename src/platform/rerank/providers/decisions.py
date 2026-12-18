@@ -18,6 +18,14 @@ from ..settings_client import RerankerSettingsClient
 logger = logging.getLogger(__name__)
 
 
+def _resolve_rerank_decisions_model(settings_client: RerankerSettingsClient, model_override: str | None) -> str:
+    explicit = (model_override or settings_client.model).strip() or None
+    decisions = settings_client.decisions
+    if explicit:
+        return decisions.resolve_model(explicit)
+    return decisions.resolve_model(decisions.agent_model)
+
+
 class DecisionsRerankerClient:
     """Score each document with a binary Noul predicate against the query state."""
 
@@ -31,18 +39,19 @@ class DecisionsRerankerClient:
         configured_threshold: float | None = None,
     ) -> None:
         self._settings = settings_client
+        self._decisions = settings_client.decisions
         self._instruction = validate_rerank_instruction(instruction or settings_client.instruction)
         self._configured_threshold = (
             configured_threshold if configured_threshold is not None else settings_client.threshold
         )
-        self._model = settings_client.resolve_decisions_model(model)
+        self._model = _resolve_rerank_decisions_model(settings_client, model)
         self._backend = backend
 
     @property
     def is_configured(self) -> bool:
         if self._backend is not None:
             return True
-        return self._settings.decisions_is_configured
+        return self._decisions.is_configured
 
     def _require_backend(self) -> DecisionBackend:
         if not self.is_configured:
@@ -51,7 +60,7 @@ class DecisionsRerankerClient:
                 "Decisions reranker is not configured (missing API credentials for the active decisions provider).",
             )
         if self._backend is None:
-            self._backend = self._settings.make_decision_backend(self._model)
+            self._backend = self._decisions.make_backend(self._model)
         return self._backend
 
     async def rerank(
@@ -97,9 +106,9 @@ class DecisionsRerankerClient:
 
         backend = self._require_backend()
         if model and model.strip():
-            override = self._settings.resolve_decisions_model(model)
+            override = _resolve_rerank_decisions_model(self._settings, model)
             if override != self._model:
-                backend = self._settings.make_decision_backend(override)
+                backend = self._decisions.make_backend(override)
 
         questions: dict[str, Noul] = {}
         for index, text in enumerate(documents):
