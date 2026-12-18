@@ -1,5 +1,4 @@
 import pytest
-
 from src.config import Settings
 from src.platform.decisions.exceptions import DecisionsProviderError
 from src.platform.decisions.settings_client import DecisionsSettingsClient, make_decisions_settings_client

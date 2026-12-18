@@ -99,6 +99,28 @@ async def test_decisions_unconfigured_raises_on_rerank() -> None:
 
 
 @pytest.mark.asyncio
+async def test_decisions_rerank_splits_into_concurrent_batches() -> None:
+    backend = MagicMock()
+
+    async def fake_invoke(state: str, questions: dict[str, Noul]) -> NormalizedDecisionResponse:
+        nouls = {name: 0.1 * (int(name.split("_")[1]) + 1) for name in questions}
+        return NormalizedDecisionResponse(model="gpt-test", nouls=nouls)
+
+    backend.ainvoke = AsyncMock(side_effect=fake_invoke)
+    client = DecisionsRerankerClient(
+        _settings_client(decisions_batch_size=2, decisions_max_concurrency=3),
+        backend=backend,
+    )
+    docs = ["a", "b", "c", "d", "e"]
+    results = await client.rerank("query", docs, top_n=5)
+
+    assert backend.ainvoke.await_count == 3
+    assert len(results) == 5
+    assert [r.index for r in results] == [4, 3, 2, 1, 0]
+    assert results[0].relevance_score == 0.5
+
+
+@pytest.mark.asyncio
 async def test_decisions_unconfigured_raises_on_filter() -> None:
     client = DecisionsRerankerClient(
         RerankerSettingsClient.from_app_settings(Settings(openai_api_key="", rerank=RerankSettings()))

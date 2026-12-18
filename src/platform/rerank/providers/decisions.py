@@ -1,5 +1,6 @@
 """Decisions-model reranker using :mod:`src.platform.decisions`."""
 
+import asyncio
 import logging
 
 from langchain_core.decisions import Noul
@@ -14,6 +15,7 @@ from ..instruction import (
 )
 from ..schemas import RerankResult
 from ..settings_client import RerankerSettingsClient
+from .decisions_batching import batch_document_items
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +96,46 @@ class DecisionsRerankerClient:
         filtered = apply_threshold_and_top_n(scored, threshold=cutoff, top_n=top_n)
         return [RerankResult(index=idx, relevance_score=score, document=text) for idx, score, text in filtered]
 
+    def _resolve_backend(self, model: str | None) -> DecisionBackend:
+        backend = self._require_backend()
+        if model and model.strip():
+            override = _resolve_rerank_decisions_model(self._settings, model)
+            if override != self._model:
+                return self._decisions.make_backend(override)
+        return backend
+
+    @staticmethod
+    def _nouls_to_scored(
+        batch: list[tuple[int, str]],
+        response_nouls: dict[str, float],
+        refusal_names: set[str],
+    ) -> list[tuple[int, float, str]]:
+        scored: list[tuple[int, float, str]] = []
+        for index, text in batch:
+            question_id = f"doc_{index}"
+            if question_id in refusal_names or question_id not in response_nouls:
+                score = 0.0
+            else:
+                score = float(response_nouls[question_id])
+            scored.append((index, score, text))
+        return scored
+
+    async def _score_batch(
+        self,
+        backend: DecisionBackend,
+        query: str,
+        batch: list[tuple[int, str]],
+        *,
+        semaphore: asyncio.Semaphore,
+    ) -> list[tuple[int, float, str]]:
+        questions = {
+            f"doc_{index}": Noul(instructions=self._instruction.format(document=text))
+            for index, text in batch
+        }
+        async with semaphore:
+            response = await backend.ainvoke(query, questions)
+        return self._nouls_to_scored(batch, response.nouls, response.refusal_names())
+
     async def _score(
         self,
         query: str,
@@ -104,30 +146,24 @@ class DecisionsRerankerClient:
         if not documents:
             return []
 
-        backend = self._require_backend()
-        if model and model.strip():
-            override = _resolve_rerank_decisions_model(self._settings, model)
-            if override != self._model:
-                backend = self._decisions.make_backend(override)
+        backend = self._resolve_backend(model)
+        indexed = list(enumerate(documents))
+        batches = batch_document_items(indexed, self._settings.decisions_batch_size)
+        semaphore = asyncio.Semaphore(self._settings.decisions_max_concurrency)
 
-        questions: dict[str, Noul] = {}
-        for index, text in enumerate(documents):
-            question_id = f"doc_{index}"
-            questions[question_id] = Noul(instructions=self._instruction.format(document=text))
+        batch_results = await asyncio.gather(
+            *[self._score_batch(backend, query, batch, semaphore=semaphore) for batch in batches]
+        )
+        scored = [item for batch in batch_results for item in batch]
+        scored.sort(key=lambda item: item[0])
 
-        response = await backend.ainvoke(query, questions)
-        refusal_names = response.refusal_names()
-
-        scored: list[tuple[int, float, str]] = []
-        for index, text in enumerate(documents):
-            question_id = f"doc_{index}"
-            if question_id in refusal_names or question_id not in response.nouls:
-                score = 0.0
-            else:
-                score = float(response.nouls[question_id])
-            scored.append((index, score, text))
-
-        logger.debug("Decisions rerank scored %d documents", len(scored))
+        logger.debug(
+            "Decisions rerank scored %d documents in %d batch invoke(s) (batch_size=%d, max_concurrency=%d)",
+            len(scored),
+            len(batches),
+            self._settings.decisions_batch_size,
+            self._settings.decisions_max_concurrency,
+        )
         return scored
 
     async def close(self) -> None:

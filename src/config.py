@@ -195,6 +195,8 @@ class RerankSettings(BaseConfigSettings):
     model: str = ""
     instruction: str = "Is this snippet relevant to answer the given query: {document}"
     threshold: float | None = None
+    decisions_batch_size: int = Field(default=5, ge=1, le=50)
+    decisions_max_concurrency: int = Field(default=4, ge=1, le=32)
 
     @field_validator("instruction")
     @classmethod

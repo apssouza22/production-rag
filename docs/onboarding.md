@@ -421,6 +421,7 @@ The agentic RAG path does not use KG retrieval yet (Phase 3).
 | `JINA_API_KEY` | When using Jina | Cross-encoder rerank (`RERANK__PROVIDER=jina`), Jina embeddings (`EMBEDDINGS__PROVIDER=jina`), KG chunk rerank |
 | `RERANK__PROVIDER` | Optional | `decisions` (default) or `jina` — agent + `/rerank-search` precision stage |
 | `RERANK__MODEL` / `RERANK__INSTRUCTION` / `RERANK__THRESHOLD` | Optional | Decisions or Jina rerank tuning; see [decisions-reranking.md](decisions-reranking.md) |
+| `RERANK__DECISIONS_BATCH_SIZE` / `RERANK__DECISIONS_MAX_CONCURRENCY` | Optional | Parallel Decisions invokes during rerank (defaults `5` / `4`) |
 | `DECISIONS_MODEL` / `DECISIONS_PROVIDER` | Optional | Decision models for grading **and** default rerank backend |
 | `LANGFUSE__PUBLIC_KEY` / `SECRET_KEY` | Optional | Tracing (create in Langfuse Cloud → Settings → API Keys) |
 | `LANGFUSE__HOST` | Optional | Langfuse Cloud URL (`https://cloud.langfuse.com` or `https://us.cloud.langfuse.com`) |

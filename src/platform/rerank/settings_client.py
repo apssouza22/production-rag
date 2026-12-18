@@ -17,6 +17,8 @@ class RerankerConfig:
     instruction: str
     threshold: float | None
     jina_api_key: str
+    decisions_batch_size: int
+    decisions_max_concurrency: int
 
 
 class RerankerSettingsClient:
@@ -45,6 +47,8 @@ class RerankerSettingsClient:
             instruction=rerank.instruction,
             threshold=rerank.threshold,
             jina_api_key=app_settings.jina_api_key,
+            decisions_batch_size=rerank.decisions_batch_size,
+            decisions_max_concurrency=rerank.decisions_max_concurrency,
         )
         return cls(
             config,
@@ -78,6 +82,14 @@ class RerankerSettingsClient:
     @property
     def jina_api_key(self) -> str:
         return self._config.jina_api_key
+
+    @property
+    def decisions_batch_size(self) -> int:
+        return self._config.decisions_batch_size
+
+    @property
+    def decisions_max_concurrency(self) -> int:
+        return self._config.decisions_max_concurrency
 
 
 def make_reranker_settings_client(app_settings: Settings | None = None) -> RerankerSettingsClient:
