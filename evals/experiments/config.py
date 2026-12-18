@@ -59,7 +59,7 @@ class QuerySettings(BaseModel):
 
     use_hybrid: bool = True
     rerank_enabled: bool = True
-    rerank_model: str = "jina-reranker-v2-base-multilingual"
+    rerank_model: str = ""
     rerank_candidate_multiplier: int = Field(default=2, ge=1, le=10)
 
     def to_rerank_config(self) -> RerankSearchConfig:

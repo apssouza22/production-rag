@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Any
 
 from src.domain.db.factory import make_database
-from src.domain.jinaai.factory import make_reranker_client
 from src.domain.kg.factory import make_dual_level_kg_retrieval_service
 from src.domain.rrf.factory import make_hybrid_rrf_search
 from src.domain.search.factory import make_rerank_search_service
 from src.platform.embeddings import make_embeddings_service
+from src.platform.rerank import make_reranker_client
 
 from evals.core.eval_settings import EvalJudgeSettings
 from evals.core.evaluator import Evaluator

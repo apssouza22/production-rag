@@ -44,6 +44,22 @@ def test_materialize_enables_path_retrieval_for_pathrag_mode() -> None:
     assert app_settings.kg.path_retrieval_enabled is True
 
 
+def test_runner_uses_platform_rerank_factory() -> None:
+    run_config = _run_config(retrieval_mode="rrf")
+
+    with (
+        patch("evals.experiments.runner.make_hybrid_rrf_search", return_value=Mock()),
+        patch("evals.experiments.runner.make_reranker_client", return_value=Mock()) as make_rerank,
+        patch("evals.experiments.runner.make_rerank_search_service", return_value=Mock()),
+        patch("evals.experiments.runner.make_embeddings_service"),
+        patch("evals.experiments.runner.make_eval_chat_model", return_value=Mock()),
+        patch("evals.experiments.runner.make_database"),
+    ):
+        ExperimentRunner(run_config=run_config, metrics=[])
+
+    make_rerank.assert_called()
+
+
 def test_runner_wires_kg_retrieval_when_mode_is_kg() -> None:
     run_config = _run_config(retrieval_mode="kg")
 

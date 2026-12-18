@@ -3,8 +3,6 @@
 from src.config import Settings, get_settings
 from src.domain.db.factory import make_database
 from src.domain.db.interfaces.base import BaseDatabase
-from src.domain.jinaai.factory import make_reranker_client
-from src.domain.jinaai.jina_reranker_client import JinaRerankerClient
 from src.domain.kg.dual_level_retrieval import DualLevelKGRetrievalService
 from src.domain.kg.extraction import KgExtractionService
 from src.domain.kg.indexing_service import KgIndexingService
@@ -15,6 +13,8 @@ from src.domain.opensearch.factory import make_opensearch_client
 from src.domain.rrf.factory import make_hybrid_rrf_search
 from src.platform.embeddings import make_embeddings_service
 from src.platform.llm.chat_model import make_chat_model
+from src.platform.rerank import make_reranker_client
+from src.platform.rerank.protocol import RerankerClient
 
 
 def resolve_kg_ingestion_name(settings: Settings) -> str:
@@ -96,7 +96,7 @@ def make_path_discover(settings: Settings | None = None) -> PathDiscover:
 def make_dual_level_kg_retrieval_service(
     database: BaseDatabase | None = None,
     settings: Settings | None = None,
-    reranker_client: JinaRerankerClient | None = None,
+    reranker_client: RerankerClient | None = None,
 ) -> DualLevelKGRetrievalService:
     settings = settings or get_settings()
     database = database or make_database()

@@ -25,13 +25,13 @@ from src.api import (
 from src.config import get_settings
 from src.domain.arxiv.factory import make_arxiv_client
 from src.domain.db.factory import make_database
-from src.domain.jinaai.factory import make_reranker_client
 from src.domain.kg.factory import make_dual_level_kg_retrieval_service, make_kg_indexing_service
 from src.domain.pdf_parser.factory import make_pdf_parser_service
 from src.domain.rrf.factory import make_hybrid_rrf_search
 from src.domain.search.factory import make_rerank_search_service
 from src.platform.embeddings import make_embeddings_service
 from src.platform.langfuse.factory import make_langfuse_tracer
+from src.platform.rerank import make_reranker_service
 
 # Setup logging
 logging.basicConfig(
@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI):
     app.state.arxiv_client = make_arxiv_client()
     app.state.pdf_parser = make_pdf_parser_service()
     app.state.embeddings_service = make_embeddings_service()
-    app.state.reranker_service = make_reranker_client()
+    app.state.reranker_service = make_reranker_service(settings)
     app.state.langfuse_tracer = make_langfuse_tracer()
 
     app.state.agentic_rag_service = make_agentic_rag_service(

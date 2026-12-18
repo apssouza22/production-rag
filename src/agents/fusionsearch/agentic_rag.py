@@ -4,7 +4,6 @@ from typing import List, Optional
 
 from langchain_core.messages import HumanMessage
 
-from src.domain.jinaai.jina_reranker_client import JinaRerankerClient
 from src.domain.search.service import SearchService
 from src.platform.langfuse.client import LangfuseTracer
 from src.platform.langfuse.langfuse_tracing_middleware import LangfuseTracingMiddleware
@@ -15,6 +14,7 @@ from src.platform.middleware import (
     LoggingMiddleware,
     TrajectoryMiddleware,
 )
+from src.platform.rerank.protocol import RerankerClient
 
 from .config import GraphConfig
 from .context import Context
@@ -31,7 +31,7 @@ class AgenticRAGService:
         self,
         graph_builder: AgenticRAGGraph,
         rerank_search_service: SearchService,
-        reranker_client: JinaRerankerClient | None = None,
+        reranker_client: RerankerClient | None = None,
         langfuse_tracer: Optional[LangfuseTracer] = None,
         graph_config: Optional[GraphConfig] = None,
     ):

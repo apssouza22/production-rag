@@ -18,8 +18,8 @@
   },
   "query": {
     "use_hybrid": false,
-    "rerank_enabled": false,
-    "rerank_model": "jina-reranker-v2-base-multilingual",
+    "rerank_enabled": true,
+    "rerank_model": "",
     "rerank_candidate_multiplier": 2
   },
   "experiment": {

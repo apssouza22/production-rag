@@ -161,6 +161,29 @@ async def test_search_bm25_mode(mock_opensearch_client, mock_jina_embeddings_cli
 
 
 @pytest.mark.asyncio
+async def test_search_rerank_passes_none_model_when_config_empty(
+    mock_opensearch_client,
+    mock_jina_embeddings_client,
+    mock_jina_reranker_client,
+):
+    service = SearchService(
+        paper_rrf_search=mock_opensearch_client,
+        embeddings_client=mock_jina_embeddings_client,
+        reranker_client=mock_jina_reranker_client,
+        config=RerankSearchConfig(rerank_enabled=True, rerank_model=""),
+    )
+    mock_jina_reranker_client.rerank = AsyncMock(
+        return_value=[JinaRerankResult(index=0, relevance_score=0.9)]
+    )
+
+    await service.search_rrf(query="test query", top_k=1)
+
+    mock_jina_reranker_client.rerank.assert_awaited_once()
+    call_kwargs = mock_jina_reranker_client.rerank.await_args.kwargs
+    assert call_kwargs["model"] is None
+
+
+@pytest.mark.asyncio
 async def test_dual_search_raises_when_kg_not_configured(rerank_search_service) -> None:
     with pytest.raises(RuntimeError, match="not configured"):
         await rerank_search_service.dual_search("transformers")

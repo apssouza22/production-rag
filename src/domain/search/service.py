@@ -1,11 +1,11 @@
 import logging
 from typing import Literal
 
-from src.domain.jinaai.jina_reranker_client import JinaRerankerClient
 from src.domain.kg.dual_level_retrieval import DualLevelKGRetrievalService
 from src.domain.kg.schemas import DualLevelKGResult
 from src.domain.rrf import HybridRrfSearch
 from src.platform.embeddings.protocol import EmbeddingsClient
+from src.platform.rerank.protocol import RerankerClient
 
 from .config import RerankSearchConfig
 from .schemas import DocumentSearchResult, SearchDocument
@@ -34,7 +34,7 @@ class SearchService:
         paper_rrf_search: HybridRrfSearch,
         embeddings_client: EmbeddingsClient,
         config: RerankSearchConfig,
-        reranker_client: JinaRerankerClient | None = None,
+        reranker_client: RerankerClient | None = None,
         kg_retrieval_service: DualLevelKGRetrievalService | None = None,
     ) -> None:
         self.paper_rrf_search = paper_rrf_search
@@ -102,7 +102,7 @@ class SearchService:
             )
 
         try:
-            logger.info("Reranking %d candidates with Jina reranker", len(hits))
+            logger.info("Reranking %d candidates", len(hits))
             after_rerank = await self._rerank_hits(
                 query=query,
                 hits=hits,
@@ -179,11 +179,12 @@ class SearchService:
         model: str,
     ) -> list[SearchDocument]:
         documents = [hit["chunk_text"] for hit in hits]
+        model_name = model.strip() or None
         rerank_results = await self.reranker_client.rerank(
             query=query,
             documents=documents,
             top_n=top_n,
-            model=model,
+            model=model_name,
         )
 
         reranked_documents: list[SearchDocument] = []
