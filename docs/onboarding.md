@@ -40,7 +40,8 @@ You're building a production-grade RAG system for arXiv CS.AI papers with agenti
 - **SQLAlchemy** — PostgreSQL ORM
 - **Docling** — Scientific PDF parsing
 - **opensearch-py** — Search client
-- **Jina AI** — 1024-dim embeddings and cross-encoder reranking
+- **Jina AI** — optional 1024-dim embeddings and cross-encoder reranking (`RERANK__PROVIDER=jina`)
+- **Decisions rerank** — default post-recall ordering via `Noul` probabilities (`src/platform/rerank/`); see [decisions-reranking.md](decisions-reranking.md)
 - **Langfuse SDK** — RAG tracing
 - **LangGraph + LangChain** — Agent orchestration
 
@@ -322,6 +323,7 @@ Optional: `OPENAI_BASE_URL` to point at an OpenAI-compatible proxy (default `htt
 |--------|------|
 | `src/platform/llm/` | `make_chat_model()` — LangChain `ChatOpenAI` with fallbacks |
 | `src/platform/decisions/` | `DecisionsClient`, `make_decision_backend()` — OpenAI (default) or TypeSafe/Jev (`DECISIONS_PROVIDER`; optional `uv sync --group typesafe`) |
+| `src/platform/rerank/` | `make_reranker_client()` — Decisions `Noul` rerank (default) or Jina cross-encoder; see [decisions-reranking.md](decisions-reranking.md) |
 
 **Health check:** `/api/v1/health` reports OpenAI status under the `openai` service key.
 
@@ -345,7 +347,7 @@ src/
     ├── search/                # SearchService (hybrid + rerank + optional dual_search)
     ├── kg/                    # Dual-level knowledge graph (optional)
     ├── opensearch/            # OpenSearch transport client
-    ├── jinaai/                # Embeddings + reranker clients
+    ├── jinaai/                # Jina embeddings + cross-encoder client (when RERANK__PROVIDER=jina)
     ├── platform/llm/   # OpenAI ChatOpenAI factory
     ├── langfuse/              # Tracing
     ├── db/ + paper/           # Persistence and repositories
@@ -416,7 +418,10 @@ The agentic RAG path does not use KG retrieval yet (Phase 3).
 
 | Variable | Required | Purpose |
 |----------|----------|---------|
-| `JINA_API_KEY` | Yes | Hybrid/vector search and reranking |
+| `JINA_API_KEY` | When using Jina | Cross-encoder rerank (`RERANK__PROVIDER=jina`), Jina embeddings (`EMBEDDINGS__PROVIDER=jina`), KG chunk rerank |
+| `RERANK__PROVIDER` | Optional | `decisions` (default) or `jina` — agent + `/rerank-search` precision stage |
+| `RERANK__MODEL` / `RERANK__INSTRUCTION` / `RERANK__THRESHOLD` | Optional | Decisions or Jina rerank tuning; see [decisions-reranking.md](decisions-reranking.md) |
+| `DECISIONS_MODEL` / `DECISIONS_PROVIDER` | Optional | Decision models for grading **and** default rerank backend |
 | `LANGFUSE__PUBLIC_KEY` / `SECRET_KEY` | Optional | Tracing (create in Langfuse Cloud → Settings → API Keys) |
 | `LANGFUSE__HOST` | Optional | Langfuse Cloud URL (`https://cloud.langfuse.com` or `https://us.cloud.langfuse.com`) |
 | `OPENAI_API_KEY` | Yes | OpenAI API key for all LLM calls |
@@ -450,7 +455,8 @@ compose.yml → src/config.py → src/main.py → src/dependencies.py
 → src/domain/arxiv_ingestion/ (ingestion)
 → src/domain/indexing/text_chunker.py (chunking)
 → src/domain/opensearch/client.py (search)
-→ src/domain/jinaai/jina_reranker_client.py (reranking)
+→ src/platform/rerank/providers/decisions.py (default rerank) + src/domain/search/service.py
+→ src/domain/jinaai/jina_reranker_client.py (when RERANK__PROVIDER=jina)
 → src/platform/llm/factory.py (LLM client factory)
 → src/platform/llm/chat_model.py (ChatOpenAI factory)
 → src/api/ask.py (RAG)

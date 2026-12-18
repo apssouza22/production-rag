@@ -27,6 +27,7 @@ Learn to build modern AI systems production grade from the ground up through han
 | **[Anatomy of a Production-Grade Agentic RAG System](docs/ARTICLE.md)** | Long-form article on what production readiness actually costs: ingestion, chunking, hybrid retrieval + reranking, agent orchestration, fault tolerance, semantic caching, and the evaluation loop. Diagrams throughout, plus an honest list of what isn't production-ready yet. |
 | [Senior Engineer Onboarding Guide](docs/onboarding.md) | Setup, service access, project layout, and troubleshooting. |
 | [How OpenSearch Powers Retrieval](docs/opensearch-search.md) | Deep dive on the search layer: index mapping, BM25 query construction, kNN, and RRF fusion. |
+| [Reranking with Decisions Models](docs/decisions-reranking.md) | Post-recall precision: default System 1 / `Noul` reranking vs Jina cross-encoder, config, and `SearchService` flow. |
 | [Evaluation in the Production RAG Platform](docs/evals.md) | How `evals/` measures live traces and golden retrieval, unified reports, and experiment runners. |
 
 **Start here** if you want to understand *why* the system is built this way before reading the code.
@@ -74,7 +75,7 @@ cp .env.example .env
 
 **Key Variables:**
 - `OPENAI_API_KEY` - LLM calls and default embeddings (`text-embedding-3-small`)
-- `JINA_API_KEY` - Required for Jina reranking (optional embeddings via `EMBEDDINGS__PROVIDER=jina`)
+- `JINA_API_KEY` - Jina cross-encoder reranking when `RERANK__PROVIDER=jina`; optional embeddings via `EMBEDDINGS__PROVIDER=jina` (default rerank uses Decisions + `OPENAI_API_KEY`)
 - `LANGFUSE__PUBLIC_KEY` & `LANGFUSE__SECRET_KEY` - Optional, enables Langfuse Cloud tracing at https://cloud.langfuse.com
 
 **Complete Configuration:** See [.env.example](.env.example) for all available options and detailed documentation.
@@ -91,7 +92,7 @@ cp .env.example .env
 | **PostgreSQL 16** | Paper metadata and content storage | ✅ Ready |
 | **OpenSearch 2.19** | Hybrid search engine (BM25 + Vector) | ✅ Ready |
 | **Apache Airflow 3.0** | Workflow automation | ✅ Ready |
-| **Jina AI** | Embedding generation and reranking | ✅ Ready |
+| **Jina AI** | Optional embeddings / cross-encoder rerank (`RERANK__PROVIDER=jina`) | ✅ Ready |
 | **OpenAI** | Direct LLM API for generation and agents | ✅ Ready |
 | **Langfuse** | RAG pipeline observability via Langfuse Cloud | ✅ Ready |
 | **RAG Evals** | LLM-as-judge scoring of Langfuse traces | ✅ Ready |
