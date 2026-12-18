@@ -1,0 +1,2390 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Closing the Agentic RAG Gap — Interactive Presentation</title>
+  <style>
+    :root {
+      --bg: #0a0f1a;
+      --bg-elev: #111827;
+      --bg-card: #151e2e;
+      --bg-code: #0d1320;
+      --border: #233047;
+      --border-strong: #334563;
+      --text: #e6edf7;
+      --text-muted: #94a3b8;
+      --text-soft: #cbd5e1;
+
+      --cyan: #38bdf8;
+      --cyan-bg: rgba(56, 189, 248, 0.12);
+      --violet: #a78bfa;
+      --violet-bg: rgba(167, 139, 250, 0.13);
+      --emerald: #34d399;
+      --emerald-bg: rgba(52, 211, 153, 0.12);
+      --amber: #fbbf24;
+      --amber-bg: rgba(251, 191, 36, 0.13);
+      --rose: #fb7185;
+      --rose-bg: rgba(251, 113, 133, 0.13);
+      --indigo: #818cf8;
+
+      --shadow: 0 18px 45px rgba(0, 0, 0, 0.4);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --max-w: 1140px;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f4f7fb;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-code: #0f172a;
+      --border: #dbe3ef;
+      --border-strong: #b6c4da;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #334155;
+
+      --cyan: #0284c7;
+      --cyan-bg: rgba(2, 132, 199, 0.1);
+      --violet: #7c3aed;
+      --violet-bg: rgba(124, 58, 237, 0.1);
+      --emerald: #059669;
+      --emerald-bg: rgba(5, 150, 105, 0.1);
+      --amber: #b45309;
+      --amber-bg: rgba(180, 83, 9, 0.1);
+      --rose: #e11d48;
+      --rose-bg: rgba(225, 29, 72, 0.1);
+      --indigo: #4f46e5;
+      --shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    /* Top Chrome */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .progress-track {
+      height: 3px;
+      width: 100%;
+      background: transparent;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--violet), var(--emerald), var(--amber));
+      transition: width 0.15s ease-out;
+    }
+    .topbar-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--cyan), var(--violet));
+      box-shadow: 0 0 12px var(--cyan);
+    }
+    .nav-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 2px 0;
+    }
+    .nav-pills::-webkit-scrollbar { display: none; }
+    .nav-pill {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.18s ease, color 0.18s ease;
+      text-decoration: none;
+    }
+    .nav-pill:hover {
+      color: var(--text);
+      background: var(--bg-card);
+    }
+    .nav-pill.active {
+      color: var(--text);
+      background: var(--violet-bg);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--violet) 45%, transparent);
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.12s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+    .btn:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--indigo), var(--violet));
+      border-color: transparent;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      filter: brightness(1.08);
+      border-color: transparent;
+    }
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      opacity: 0.72;
+    }
+
+    /* Main Container & Slides */
+    main {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 28px 20px 110px;
+    }
+    section.slide {
+      padding: 54px 0 42px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 68px;
+    }
+    section.slide:last-of-type { border-bottom: none; }
+
+    /* Presenter Mode */
+    body.presenter-mode {
+      overflow: hidden;
+    }
+    body.presenter-mode main {
+      padding: 18px 24px 86px;
+      height: calc(100vh - 58px);
+      overflow-y: auto;
+    }
+    body.presenter-mode section.slide {
+      display: none;
+      border-bottom: none;
+      padding: 20px 0 28px;
+      min-height: calc(100vh - 165px);
+      animation: slideFadeIn 0.25s ease-out;
+    }
+    body.presenter-mode section.slide.active-slide {
+      display: block;
+    }
+    body.presenter-mode .slide-title {
+      font-size: clamp(1.85rem, 3vw, 2.5rem);
+    }
+    body.presenter-mode .lead {
+      font-size: 1.08rem;
+    }
+    @keyframes slideFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .presenter-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 80;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--bg-elev) 92%, transparent);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow);
+    }
+    body.presenter-mode .presenter-dock {
+      display: flex;
+    }
+    .slide-counter {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text-soft);
+      padding: 0 6px;
+      white-space: nowrap;
+    }
+    .slide-select {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 0.8rem;
+      max-width: 240px;
+    }
+
+    /* Typography */
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--violet-bg);
+      color: var(--violet);
+      margin-bottom: 14px;
+    }
+    .eyebrow.cyan { background: var(--cyan-bg); color: var(--cyan); }
+    .eyebrow.emerald { background: var(--emerald-bg); color: var(--emerald); }
+    .eyebrow.amber { background: var(--amber-bg); color: var(--amber); }
+    .eyebrow.rose { background: var(--rose-bg); color: var(--rose); }
+
+    h1.hero-title {
+      font-size: clamp(2.1rem, 4.4vw, 3.35rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin: 0 0 18px;
+      max-width: 920px;
+    }
+    .gradient-text {
+      background: linear-gradient(110deg, var(--cyan) 0%, var(--violet) 48%, var(--emerald) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    h2.slide-title {
+      font-size: clamp(1.55rem, 2.7vw, 2.15rem);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      margin: 0 0 12px;
+    }
+    h3 {
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+      margin: 0 0 8px;
+    }
+    .lead {
+      font-size: 1.03rem;
+      color: var(--text-muted);
+      max-width: 780px;
+      margin: 0 0 26px;
+    }
+
+    /* Hero Stats & Cards */
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin: 28px 0 26px;
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: var(--accent, var(--cyan));
+    }
+    .stat-value {
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-bottom: 4px;
+    }
+    .stat-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .callout {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--cyan);
+      border-radius: var(--radius-sm);
+      padding: 14px 18px;
+      font-size: 0.9rem;
+      color: var(--text-soft);
+      margin-top: 22px;
+    }
+
+    /* Generic Panels, Grids, Tabs, Tables, Code */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .panel-flat {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .tab-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .tab-btn.active {
+      color: var(--text);
+      background: var(--violet-bg);
+      border-color: var(--violet);
+    }
+    .tab-btn.active.cyan { background: var(--cyan-bg); border-color: var(--cyan); color: var(--cyan); }
+    .tab-btn.active.emerald { background: var(--emerald-bg); border-color: var(--emerald); color: var(--emerald); }
+    .tab-btn.active.amber { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+    .tab-btn.active.rose { background: var(--rose-bg); border-color: var(--rose); color: var(--rose); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .badge.cyan { background: var(--cyan-bg); color: var(--cyan); }
+    .badge.violet { background: var(--violet-bg); color: var(--violet); }
+    .badge.emerald { background: var(--emerald-bg); color: var(--emerald); }
+    .badge.amber { background: var(--amber-bg); color: var(--amber); }
+    .badge.rose { background: var(--rose-bg); color: var(--rose); }
+
+    pre.code-block {
+      background: var(--bg-code);
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      line-height: 1.55;
+      margin: 10px 0 0;
+    }
+    code.inline {
+      font-family: var(--font-mono);
+      font-size: 0.84em;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: color-mix(in srgb, var(--border) 55%, transparent);
+      color: var(--text);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-card);
+      margin-top: 20px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      background: color-mix(in srgb, var(--bg-elev) 75%, var(--border));
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Interactive Component Specific Styles */
+    .gap-card {
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .gap-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+    .gap-card.selected {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 1px var(--cyan), var(--shadow);
+    }
+    .gap-query {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-soft);
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: color-mix(in srgb, var(--bg) 60%, transparent);
+      border-radius: 7px;
+      border: 1px solid var(--border);
+    }
+
+    /* SVG Diagram Styling */
+    .svg-stage {
+      width: 100%;
+      background: color-mix(in srgb, var(--bg) 55%, var(--bg-card));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      overflow-x: auto;
+    }
+    .svg-stage svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .flow-edge {
+      stroke: var(--border-strong);
+      stroke-width: 2;
+      fill: none;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+      opacity: 0.35;
+    }
+    .flow-edge.active {
+      stroke-width: 3;
+      opacity: 1;
+      stroke-dasharray: 8 5;
+      animation: dashFlow 1.1s linear infinite;
+    }
+    .flow-edge.cyan.active { stroke: var(--cyan); }
+    .flow-edge.violet.active { stroke: var(--violet); }
+    .flow-edge.emerald.active { stroke: var(--emerald); }
+    .flow-edge.amber.active { stroke: var(--amber); }
+    .flow-edge.rose.active { stroke: var(--rose); stroke-dasharray: 4 4; }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -26; }
+    }
+    .arch-node rect {
+      fill: var(--bg-elev);
+      stroke: var(--border-strong);
+      stroke-width: 1.5;
+      rx: 11;
+      transition: stroke 0.25s ease, fill 0.25s ease, filter 0.25s ease;
+    }
+    .arch-node { opacity: 0.52; transition: opacity 0.25s ease; }
+    .arch-node.active { opacity: 1; }
+    .arch-node.active.cyan rect { stroke: var(--cyan); stroke-width: 2.2; }
+    .arch-node.active.violet rect { stroke: var(--violet); stroke-width: 2.2; }
+    .arch-node.active.emerald rect { stroke: var(--emerald); stroke-width: 2.2; }
+    .arch-node.active.amber rect { stroke: var(--amber); stroke-width: 2.2; }
+    .arch-node.active.rose rect { stroke: var(--rose); stroke-width: 2.2; }
+    .arch-title { fill: var(--text); font-size: 13px; font-weight: 700; font-family: var(--font-sans); }
+    .arch-sub { fill: var(--text-muted); font-size: 10.5px; font-family: var(--font-sans); }
+
+    /* RRF Bars */
+    .rrf-row {
+      display: grid;
+      grid-template-columns: 36px 1fr 125px;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      margin-bottom: 9px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .rrf-row.top-hit { border-color: var(--emerald); }
+    .rank-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.85rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+    .rrf-row.top-hit .rank-num { background: var(--emerald-bg); color: var(--emerald); border-color: var(--emerald); }
+    .bar-track {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--border);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--violet));
+      transition: width 0.35s ease;
+    }
+
+    /* Loop Stepper */
+    .loop-steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin: 14px 0;
+    }
+    .loop-step {
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-muted);
+      transition: all 0.16s ease;
+    }
+    .loop-step.active {
+      color: var(--text);
+      border-color: var(--violet);
+      background: var(--violet-bg);
+    }
+    .loop-arrow { color: var(--text-muted); font-size: 0.85rem; }
+
+    /* KG Interactive SVG Nodes */
+    .kg-node-circle {
+      fill: var(--bg-elev);
+      stroke: var(--border-strong);
+      stroke-width: 2;
+      transition: all 0.25s ease;
+    }
+    .kg-node.seed .kg-node-circle { fill: var(--cyan-bg); stroke: var(--cyan); stroke-width: 3; }
+    .kg-node.path-hit .kg-node-circle { fill: var(--emerald-bg); stroke: var(--emerald); stroke-width: 3; }
+    .kg-edge-line {
+      stroke: var(--border-strong);
+      stroke-width: 1.8;
+      opacity: 0.35;
+      transition: all 0.25s ease;
+    }
+    .kg-edge-line.rel-hit { stroke: var(--violet); stroke-width: 3; opacity: 1; }
+    .kg-edge-line.path-hit {
+      stroke: var(--emerald);
+      stroke-width: 3.4;
+      opacity: 1;
+      stroke-dasharray: 7 4;
+      animation: dashFlow 1s linear infinite;
+    }
+    .kg-edge-label {
+      fill: var(--text-muted);
+      font-size: 9.5px;
+      font-family: var(--font-mono);
+      text-anchor: middle;
+    }
+
+    /* Walkthrough Timeline */
+    .trace-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .trace-step {
+      display: grid;
+      grid-template-columns: 32px 1fr;
+      gap: 12px;
+      padding: 13px 15px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      opacity: 0.42;
+      cursor: pointer;
+      transition: all 0.22s ease;
+    }
+    .trace-step.done { opacity: 0.85; }
+    .trace-step.current {
+      opacity: 1;
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--cyan) 50%, transparent);
+    }
+    .trace-idx {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+    }
+    .trace-step.current .trace-idx {
+      background: var(--cyan-bg);
+      color: var(--cyan);
+      border-color: var(--cyan);
+    }
+    .trace-step.done .trace-idx {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      border-color: var(--emerald);
+    }
+
+    .guard-input {
+      width: 100%;
+      background: var(--bg-code);
+      color: #e2e8f0;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      resize: vertical;
+      min-height: 62px;
+    }
+    .guard-status {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .guard-status.ok { background: var(--emerald-bg); color: var(--emerald); border: 1px solid var(--emerald); }
+    .guard-status.blocked { background: var(--rose-bg); color: var(--rose); border: 1px solid var(--rose); }
+
+    .link-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 20px;
+    }
+    .ref-card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      transition: transform 0.15s ease, border-color 0.18s ease;
+    }
+    .ref-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--cyan);
+    }
+    .ref-card p {
+      margin: 6px 0 0;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 920px) {
+      .hero-stats, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3, .link-grid { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .nav-pills { display: none; }
+    }
+    @media (max-width: 560px) {
+      .hero-stats, .grid-4 { grid-template-columns: 1fr; }
+      .rrf-row { grid-template-columns: 32px 1fr; }
+      .rrf-score-col { grid-column: 2; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="topbar-inner">
+      <a class="brand" href="#slide-0">
+        <span class="brand-dot"></span>
+        <span>Multi-Strategy Agentic RAG</span>
+      </a>
+      <nav class="nav-pills" id="navPills" aria-label="Section navigation">
+        <a class="nav-pill active" href="#slide-0" data-slide-target="0">Intro</a>
+        <a class="nav-pill" href="#slide-1" data-slide-target="1">4 Gaps</a>
+        <a class="nav-pill" href="#slide-2" data-slide-target="2">Architecture</a>
+        <a class="nav-pill" href="#slide-3" data-slide-target="3">BM25 + RRF</a>
+        <a class="nav-pill" href="#slide-4" data-slide-target="4">KG + PathRAG</a>
+        <a class="nav-pill" href="#slide-5" data-slide-target="5">Ontology + SQL</a>
+        <a class="nav-pill" href="#slide-6" data-slide-target="6">Verification</a>
+        <a class="nav-pill" href="#slide-7" data-slide-target="7">Walkthroughs</a>
+        <a class="nav-pill" href="#slide-8" data-slide-target="8">Trade-offs</a>
+      </nav>
+      <div class="topbar-actions">
+        <button class="btn" id="themeToggleBtn" type="button" title="Toggle dark/light theme (T)">
+          <span id="themeIcon">☀</span>
+          <span id="themeLabel">Light</span>
+          <span class="kbd">T</span>
+        </button>
+        <button class="btn btn-primary" id="presenterToggleBtn" type="button" title="Toggle Presenter Slide Mode (P)">
+          <span id="presenterLabel">Present</span>
+          <span class="kbd">P</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="slidesRoot">
+    <!-- SLIDE 0: HERO -->
+    <section class="slide active-slide" id="slide-0" data-slide="0" data-slide-title="01 · Introduction">
+      <div class="eyebrow">Production Agentic RAG Architecture</div>
+      <h1 class="hero-title">
+        Closing the Agentic RAG Gap with <span class="gradient-text">Four Complementary Search Strategies</span>
+      </h1>
+      <p class="lead">
+        Classic vector RAG demos beautifully—then real users ask for exact identifiers, conceptual paraphrases, cross-paper synthesis, and auditable business formulas. No single retrieval engine fits every question. Production Agentic RAG combines <strong>Keyword (BM25)</strong>, <strong>Semantic (Vector kNN + RRF)</strong>, <strong>Knowledge Graph (Dual-Level + PathRAG)</strong>, and <strong>Ontology-Guided SQL</strong> behind one intelligent Knowledge Router.
+      </p>
+
+      <div class="hero-stats">
+        <div class="stat-card" style="--accent: var(--cyan);">
+          <div class="stat-value">4 Strategies</div>
+          <div class="stat-label">BM25 lexical, Dense kNN + RRF, Dual-Level KG + PathRAG, and Minimal Modeling SQL.</div>
+        </div>
+        <div class="stat-card" style="--accent: var(--violet);">
+          <div class="stat-value">3 Specialist Agents</div>
+          <div class="stat-label"><code class="inline">fusionsearch</code>, <code class="inline">graphsearch</code>, and <code class="inline">texttosql</code> orchestrated in parallel.</div>
+        </div>
+        <div class="stat-card" style="--accent: var(--emerald);">
+          <div class="stat-value">2 Data Stores</div>
+          <div class="stat-label">All four strategies run on <strong>OpenSearch + PostgreSQL</strong>—no extra Neo4j cluster.</div>
+        </div>
+        <div class="stat-card" style="--accent: var(--amber);">
+          <div class="stat-value">Zero Guesswork</div>
+          <div class="stat-label">Confidence gates, citation judges, SQL Review Gates, and honest abstention.</div>
+        </div>
+      </div>
+
+      <div class="hero-cta-row">
+        <button class="btn btn-primary" type="button" id="startPresentingBtn">Start Presenter Mode <span class="kbd">P</span></button>
+        <a class="btn" href="#slide-1">Explore the 4 Retrieval Gaps ↓</a>
+        <a class="btn" href="#slide-2">Simulate the Knowledge Router →</a>
+      </div>
+
+      <div class="callout">
+        <strong>Backed by real production code:</strong> Every architecture diagram, formula, YAML contract, and walkthrough in this presentation maps directly to this repository—using <strong>arXiv CS.AI papers</strong> for unstructured and graph search alongside the <strong>15-table Pagila database</strong> for ontology-guided SQL.
+      </div>
+    </section>
+
+    <!-- SLIDE 1: FOUR RETRIEVAL GAPS -->
+    <section class="slide" id="slide-1" data-slide="1" data-slide-title="02 · The 4 Retrieval Gaps">
+      <div class="eyebrow rose">Where Single-Strategy RAG Breaks Down</div>
+      <h2 class="slide-title">One Vector Index Cannot Answer Every Class of Question</h2>
+      <p class="lead">
+        Classic RAG pushes every prompt through <code class="inline">embed query → top-N kNN → LLM</code>. Click each failure mode below to compare how <strong>Classic Vector RAG</strong> breaks versus how <strong>Multi-Strategy Agentic RAG</strong> closes the gap.
+      </p>
+
+      <div class="grid-4" id="gapCards">
+        <div class="panel-flat gap-card selected" data-gap="lexical">
+          <span class="badge cyan">Gap 1 · Lexical Precision</span>
+          <h3 style="margin-top: 10px;">Exact Identifiers &amp; Acronyms</h3>
+          <div class="gap-query">"What did paper 1706.03762 report for WMT 2014 EN-DE BLEU?"</div>
+        </div>
+        <div class="panel-flat gap-card" data-gap="semantic">
+          <span class="badge violet">Gap 2 · Vocabulary Mismatch</span>
+          <h3 style="margin-top: 10px;">Paraphrased Concepts</h3>
+          <div class="gap-query">"How do sequence models handle long-range dependencies without recurrence?"</div>
+        </div>
+        <div class="panel-flat gap-card" data-gap="relational">
+          <span class="badge emerald">Gap 3 · Cross-Document</span>
+          <h3 style="margin-top: 10px;">Thematic &amp; Multi-Hop Links</h3>
+          <div class="gap-query">"How do PEFT methods connect to quantization and benchmarks across papers?"</div>
+        </div>
+        <div class="panel-flat gap-card" data-gap="structured">
+          <span class="badge amber">Gap 4 · Structured Rules</span>
+          <h3 style="margin-top: 10px;">Exact Counts &amp; Formulas</h3>
+          <div class="gap-query">"Which customer has the highest outstanding balance? How many copies at store 1?"</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top: 18px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px;">
+          <div>
+            <span class="badge cyan" id="gapDetailBadge">Gap 1 · Lexical Precision</span>
+            <h3 id="gapDetailTitle" style="margin:6px 0 0;">Exact Identifiers, Acronyms &amp; Rare Tokens</h3>
+          </div>
+          <div class="tab-bar" style="margin-bottom:0;" id="gapModeTabs">
+            <button class="tab-btn active" type="button" data-gap-view="both">Compare Side-by-Side</button>
+            <button class="tab-btn" type="button" data-gap-view="classic">Classic RAG Failure</button>
+            <button class="tab-btn" type="button" data-gap-view="agentic">Agentic Solution</button>
+          </div>
+        </div>
+        <div class="grid-2" id="gapCompareGrid">
+          <div class="panel-flat" id="gapClassicBox" style="border-color: color-mix(in srgb, var(--rose) 45%, var(--border));">
+            <span class="badge rose">Classic Vector-Only RAG</span>
+            <h3 style="margin-top: 10px;" id="gapClassicHead">Blurs Exact Tokens in Dense Space</h3>
+            <p id="gapClassicDesc" style="margin: 6px 0 0; font-size: 0.9rem; color: var(--text-soft);"></p>
+          </div>
+          <div class="panel-flat" id="gapAgenticBox" style="border-color: color-mix(in srgb, var(--emerald) 45%, var(--border));">
+            <span class="badge emerald" id="gapStrategyPill">Solved By: Keyword (BM25) + RRF</span>
+            <h3 style="margin-top: 10px;" id="gapAgenticHead">Locks onto Exact Terms with Boosted BM25</h3>
+            <p id="gapAgenticDesc" style="margin: 6px 0 0; font-size: 0.9rem; color: var(--text-soft);"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: MULTI-STRATEGY ARCHITECTURE SIMULATOR -->
+    <section class="slide" id="slide-2" data-slide="2" data-slide-title="03 · Architecture & Router">
+      <div class="eyebrow">System Overview</div>
+      <h2 class="slide-title">Multi-Strategy Agentic RAG Behind One Knowledge Router</h2>
+      <p class="lead">
+        Instead of one retrieval hammer, <code class="inline">knowledgerouter</code> classifies intent, decomposes hybrid questions, fans out in parallel to specialist agents, filters unusable graph responses, and synthesizes one grounded answer—running on just <strong>OpenSearch + PostgreSQL</strong>.
+      </p>
+
+      <div class="panel">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+          <strong style="font-size:0.86rem; color:var(--text-soft);">Click a live query profile to animate the routing path:</strong>
+          <div class="tab-bar" style="margin-bottom:0;" id="routerScenarioTabs">
+            <button class="tab-btn active cyan" type="button" data-scenario="papers">1. Research Paper Query</button>
+            <button class="tab-btn" type="button" data-scenario="kg_abstain">2. Paper Query (KG Abstained)</button>
+            <button class="tab-btn" type="button" data-scenario="sql">3. Relational Analytics Query</button>
+            <button class="tab-btn" type="button" data-scenario="hybrid">4. Hybrid Multi-Source Query</button>
+          </div>
+        </div>
+
+        <div class="svg-stage">
+          <svg viewBox="0 0 960 355" role="img" aria-label="Multi-Strategy Agentic RAG Knowledge Router Architecture">
+            <!-- Edges -->
+            <path id="e-q-kr" class="flow-edge cyan" d="M 145 170 L 205 170" />
+            <path id="e-kr-fs" class="flow-edge cyan" d="M 355 140 C 395 140, 395 66, 435 66" />
+            <path id="e-kr-gs" class="flow-edge emerald" d="M 355 170 L 435 170" />
+            <path id="e-kr-sql" class="flow-edge amber" d="M 355 200 C 395 200, 395 274, 435 274" />
+
+            <path id="e-fs-syn" class="flow-edge violet" d="M 655 66 C 698 66, 698 145, 735 145" />
+            <path id="e-gs-syn" class="flow-edge emerald" d="M 655 170 L 735 170" />
+            <path id="e-sql-syn" class="flow-edge amber" d="M 655 274 C 698 274, 698 195, 735 195" />
+
+            <!-- Store connectors -->
+            <path id="e-fs-os" class="flow-edge cyan" d="M 545 104 L 545 122" />
+            <path id="e-sql-pg" class="flow-edge amber" d="M 545 312 L 545 330" />
+
+            <!-- Nodes -->
+            <g id="n-query" class="arch-node cyan">
+              <rect x="12" y="136" width="133" height="68" />
+              <text x="78" y="164" text-anchor="middle" class="arch-title">User Query</text>
+              <text x="78" y="184" text-anchor="middle" class="arch-sub">HTTP / LangGraph</text>
+            </g>
+
+            <g id="n-kr" class="arch-node violet">
+              <rect x="205" y="122" width="150" height="96" />
+              <text x="280" y="152" text-anchor="middle" class="arch-title">Knowledge Router</text>
+              <text x="280" y="172" text-anchor="middle" class="arch-sub">Decisions Predicates</text>
+              <text x="280" y="189" text-anchor="middle" class="arch-sub">+ Sub-Query Fan-Out</text>
+            </g>
+
+            <g id="n-fs" class="arch-node cyan">
+              <rect x="435" y="28" width="220" height="76" />
+              <text x="545" y="54" text-anchor="middle" class="arch-title">Fusion Search Agent</text>
+              <text x="545" y="72" text-anchor="middle" class="arch-sub">BM25 + kNN → RRF + Jina Rerank</text>
+              <text x="545" y="89" text-anchor="middle" class="arch-sub">Grade · Rewrite · Citation Check</text>
+            </g>
+
+            <g id="n-gs" class="arch-node emerald">
+              <rect x="435" y="132" width="220" height="76" />
+              <text x="545" y="158" text-anchor="middle" class="arch-title">Graph Search Companion</text>
+              <text x="545" y="176" text-anchor="middle" class="arch-sub">Dual-Level Entity/Rel kNN + PathRAG</text>
+              <text x="545" y="193" text-anchor="middle" class="arch-sub">PG Table Graph + Provenance Chunks</text>
+            </g>
+
+            <g id="n-sql" class="arch-node amber">
+              <rect x="435" y="236" width="220" height="76" />
+              <text x="545" y="262" text-anchor="middle" class="arch-title">Ontology Text-to-SQL</text>
+              <text x="545" y="280" text-anchor="middle" class="arch-sub">YAML Ontology + Live DDL</text>
+              <text x="545" y="297" text-anchor="middle" class="arch-sub">SQL Review Gate + Read-Only Guard</text>
+            </g>
+
+            <g id="n-syn" class="arch-node violet">
+              <rect x="735" y="122" width="212" height="96" />
+              <text x="841" y="152" text-anchor="middle" class="arch-title">Multi-Source Synthesis</text>
+              <text x="841" y="172" text-anchor="middle" class="arch-sub">Drop Abstained KG Output</text>
+              <text x="841" y="189" text-anchor="middle" class="arch-sub">Deduplicate · Cite · Audit SQL</text>
+            </g>
+
+            <!-- Store Footer Badges -->
+            <g class="arch-node active cyan">
+              <rect x="435" y="325" width="105" height="24" />
+              <text x="487" y="341" text-anchor="middle" class="arch-sub">OpenSearch</text>
+            </g>
+            <g class="arch-node active amber">
+              <rect x="550" y="325" width="105" height="24" />
+              <text x="602" y="341" text-anchor="middle" class="arch-sub">PostgreSQL</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="callout" id="routerScenarioDesc" style="margin-top: 14px;"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              <th>Primary Signal</th>
+              <th>Backing Store</th>
+              <th>Excels At</th>
+              <th>Agentic Safeguard</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge cyan">1. Keyword (BM25)</span></td>
+              <td>Exact terms, stems, boosted fields</td>
+              <td>OpenSearch (<code class="inline">arxiv-papers-chunks</code>)</td>
+              <td>Acronyms, arXiv IDs, exact tokens</td>
+              <td>Fused via RRF; graceful fallback on embedding outage</td>
+            </tr>
+            <tr>
+              <td><span class="badge violet">2. Semantic + RRF &amp; Rerank</span></td>
+              <td>HNSW cosine similarity + cross-encoder</td>
+              <td>OpenSearch HNSW + Jina Reranker</td>
+              <td>Conceptual explanations &amp; paraphrases</td>
+              <td>Confidence gate, LLM grader, rewrite loop, citation judge</td>
+            </tr>
+            <tr>
+              <td><span class="badge emerald">3. Knowledge Graph + PathRAG</span></td>
+              <td>Dual entity/relation kNN + ≤3-hop walks</td>
+              <td>OpenSearch KG + Postgres (<code class="inline">kg_nodes</code>, <code class="inline">kg_edges</code>)</td>
+              <td>Cross-paper synthesis &amp; thematic bridges</td>
+              <td>Parallel companion; abstained output filtered before synthesis</td>
+            </tr>
+            <tr>
+              <td><span class="badge amber">4. Ontology with SQL</span></td>
+              <td>YAML domain ontology + relational algebra</td>
+              <td>YAML Contract + PostgreSQL</td>
+              <td>Exact counts, multi-table joins, business formulas</td>
+              <td>Allowlist, live DDL, SQL Review Gate, read-only guard, 5-loop cap</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: STRATEGIES 1 & 2 — BM25 + SEMANTIC KNN + RRF + RERANK -->
+    <section class="slide" id="slide-3" data-slide="3" data-slide-title="04 · Strategies 1 &amp; 2: BM25 + RRF">
+      <div class="eyebrow cyan">Strategies 1 &amp; 2 · Unstructured Passage Retrieval</div>
+      <h2 class="slide-title">Keyword (BM25) First, Semantic (kNN) Second, RRF &amp; Reranking on Top</h2>
+      <p class="lead">
+        Both lexical and vector signals live in a <strong>single OpenSearch index</strong> (<code class="inline">arxiv-papers-chunks</code>). OpenSearch runs BM25 and HNSW kNN in parallel, fuses ranks with <strong>Reciprocal Rank Fusion</strong> (zero manual weight tuning), and passes candidates to a <strong>Jina cross-encoder reranker</strong>.
+      </p>
+
+      <div class="grid-2" style="margin-bottom: 18px;">
+        <div class="panel-flat">
+          <span class="badge cyan">Strategy 1 · Keyword Search (BM25)</span>
+          <h3 style="margin-top: 8px;">Lexical Precision &amp; Outage Resilience</h3>
+          <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 0.87rem; color: var(--text-soft);">
+            <li><strong>Snowball stemming</strong> (<code class="inline">text_analyzer</code>) + unstemmed <code class="inline">standard_analyzer</code> for author names.</li>
+            <li><strong>Contextualized boosting:</strong> <code class="inline">contextualized_text^4</code> vs. <code class="inline">chunk_text^2</code> via <code class="inline">multi_match (best_fields)</code>.</li>
+            <li><strong>Typo tolerance &amp; non-scoring filters:</strong> <code class="inline">fuzziness: "AUTO"</code> (<code class="inline">prefix_length: 2</code>), exact <code class="inline">bool.filter</code> on <code class="inline">categories</code> &amp; <code class="inline">ingestion_name</code>.</li>
+          </ul>
+        </div>
+        <div class="panel-flat">
+          <span class="badge violet">Strategy 2 · Semantic kNN + RRF + Rerank</span>
+          <h3 style="margin-top: 8px;">Conceptual Recall Without Score Scaling Hacks</h3>
+          <ul style="margin: 8px 0 0; padding-left: 18px; font-size: 0.87rem; color: var(--text-soft);">
+            <li><strong>Asymmetric embeddings:</strong> <code class="inline">retrieval.passage</code> at index time vs. <code class="inline">retrieval.query</code> at search time.</li>
+            <li><strong>HNSW index:</strong> <code class="inline">cosinesimil</code>, <code class="inline">ef_construction: 512</code>, <code class="inline">m: 16</code> inside the same document mapping.</li>
+            <li><strong>Native RRF (<code class="inline">k=60</code>) + Jina Rerank:</strong> Over-fetch (<code class="inline">size × 2</code>), fuse by rank, then jointly score <code class="inline">(query, chunk_text)</code> with graceful fallback on timeout.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE RRF + RERANK LAB -->
+      <div class="panel">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px;">
+          <div>
+            <span class="badge violet">Interactive Lab · Live RRF &amp; Reranking Simulator</span>
+            <div style="font-size:0.84rem; color:var(--text-muted); margin-top:4px;">
+              Query: <em>"How does FlashAttention reduce HBM memory reads without approximating scaled dot-product attention?"</em>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px; font-size:0.82rem;">
+            <label for="rrfKSlider">RRF constant <code class="inline">k</code> = <strong id="rrfKValue">60</strong></label>
+            <input id="rrfKSlider" type="range" min="1" max="120" value="60" style="width:120px; accent-color: var(--violet);" />
+          </div>
+        </div>
+
+        <div class="tab-bar" id="rrfModeTabs">
+          <button class="tab-btn" type="button" data-rrf-mode="bm25">BM25 Only</button>
+          <button class="tab-btn" type="button" data-rrf-mode="vector">Semantic kNN Only</button>
+          <button class="tab-btn active" type="button" data-rrf-mode="rrf">Hybrid RRF (BM25 + kNN)</button>
+          <button class="tab-btn" type="button" data-rrf-mode="rerank">Hybrid RRF + Jina Cross-Encoder</button>
+        </div>
+
+        <div id="rrfResultsList"></div>
+        <div class="callout" id="rrfTakeaway" style="margin-top: 12px;"></div>
+
+        <!-- FUSIONSEARCH AGENTIC LOOP -->
+        <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);">
+          <strong style="font-size: 0.84rem; color: var(--text-soft);">Click any stage of the <code class="inline">fusionsearch</code> agentic loop:</strong>
+          <div class="loop-steps" id="fusionLoopSteps">
+            <button class="loop-step active" type="button" data-loop="retrieve">1. Hybrid Retrieve + Rerank</button>
+            <span class="loop-arrow">→</span>
+            <button class="loop-step" type="button" data-loop="confidence">2. Confidence Gate</button>
+            <span class="loop-arrow">→</span>
+            <button class="loop-step" type="button" data-loop="grade">3. LLM Grader</button>
+            <span class="loop-arrow">→</span>
+            <button class="loop-step" type="button" data-loop="rewrite">4. Query Rewrite</button>
+            <span class="loop-arrow">→</span>
+            <button class="loop-step" type="button" data-loop="validate">5. AnswerValidator</button>
+          </div>
+          <div id="fusionLoopDetail" style="font-size:0.86rem; color:var(--text-soft);"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: STRATEGY 3 — DUAL-LEVEL KG + PATHRAG -->
+    <section class="slide" id="slide-4" data-slide="4" data-slide-title="05 · Strategy 3: KG + PathRAG">
+      <div class="eyebrow emerald">Strategy 3 · Cross-Document Relational Synthesis</div>
+      <h2 class="slide-title">Dual-Level Knowledge Graph &amp; PathRAG (No Neo4j Required)</h2>
+      <p class="lead">
+        Flat chunk search retrieves isolated passages; the Knowledge Graph retrieves <strong>entity-relation structure and multi-hop chains</strong>. Powered by a <strong>PostgreSQL table graph</strong> (<code class="inline">kg_nodes</code>, <code class="inline">kg_edges</code>) + separate OpenSearch vector indices (<code class="inline">kg-entities</code>, <code class="inline">kg-relations</code>), with every node anchored back to chunk provenance.
+      </p>
+
+      <div class="panel">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+          <strong style="font-size:0.86rem; color:var(--text-soft);">Step through query-time Dual-Level KG + PathRAG retrieval:</strong>
+          <div class="tab-bar" style="margin-bottom:0;" id="kgPhaseTabs">
+            <button class="tab-btn active emerald" type="button" data-kg-phase="1">1. Dual Keywords</button>
+            <button class="tab-btn" type="button" data-kg-phase="2">2. Entity &amp; Relation kNN</button>
+            <button class="tab-btn" type="button" data-kg-phase="3">3. PathRAG (≤3 Hops)</button>
+            <button class="tab-btn" type="button" data-kg-phase="4">4. Provenance Chunks</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="align-items: start;">
+          <div class="svg-stage">
+            <svg viewBox="0 0 540 310" role="img" aria-label="Interactive Knowledge Graph and PathRAG visualization">
+              <!-- Edges -->
+              <line id="kge-lora-qlora" class="kg-edge-line" x1="100" y1="85" x2="265" y2="85" />
+              <text x="182" y="76" class="kg-edge-label">extends_to (0.94)</text>
+
+              <line id="kge-qlora-nf4" class="kg-edge-line" x1="265" y1="85" x2="435" y2="85" />
+              <text x="350" y="76" class="kg-edge-label">uses_format (0.91)</text>
+
+              <line id="kge-nf4-mem" class="kg-edge-line" x1="435" y1="85" x2="435" y2="225" />
+              <text x="482" y="160" class="kg-edge-label">reduces (0.89)</text>
+
+              <line id="kge-qlora-mmlu" class="kg-edge-line" x1="265" y1="85" x2="265" y2="225" />
+              <text x="208" y="160" class="kg-edge-label">evaluated_on (0.85)</text>
+
+              <line id="kge-mem-mmlu" class="kg-edge-line" x1="435" y1="225" x2="265" y2="225" />
+              <text x="350" y="245" class="kg-edge-label">tradeoff_on (0.82)</text>
+
+              <line id="kge-lora-attn" class="kg-edge-line" x1="100" y1="85" x2="100" y2="225" />
+              <text x="53" y="160" class="kg-edge-label">adapts (0.78)</text>
+
+              <!-- Nodes -->
+              <g id="kgn-lora" class="kg-node">
+                <circle class="kg-node-circle" cx="100" cy="85" r="34" />
+                <text x="100" y="82" text-anchor="middle" class="arch-title">LoRA</text>
+                <text x="100" y="97" text-anchor="middle" class="arch-sub">METHOD</text>
+              </g>
+              <g id="kgn-qlora" class="kg-node">
+                <circle class="kg-node-circle" cx="265" cy="85" r="34" />
+                <text x="265" y="82" text-anchor="middle" class="arch-title">QLoRA</text>
+                <text x="265" y="97" text-anchor="middle" class="arch-sub">METHOD</text>
+              </g>
+              <g id="kgn-nf4" class="kg-node">
+                <circle class="kg-node-circle" cx="435" cy="85" r="34" />
+                <text x="435" y="82" text-anchor="middle" class="arch-title">NF4</text>
+                <text x="435" y="97" text-anchor="middle" class="arch-sub">QUANT</text>
+              </g>
+              <g id="kgn-attn" class="kg-node">
+                <circle class="kg-node-circle" cx="100" cy="225" r="34" />
+                <text x="100" y="222" text-anchor="middle" class="arch-title">Attention</text>
+                <text x="100" y="237" text-anchor="middle" class="arch-sub">LAYER</text>
+              </g>
+              <g id="kgn-mmlu" class="kg-node">
+                <circle class="kg-node-circle" cx="265" cy="225" r="34" />
+                <text x="265" y="222" text-anchor="middle" class="arch-title">MMLU</text>
+                <text x="265" y="237" text-anchor="middle" class="arch-sub">BENCH</text>
+              </g>
+              <g id="kgn-mem" class="kg-node">
+                <circle class="kg-node-circle" cx="435" cy="225" r="34" />
+                <text x="435" y="222" text-anchor="middle" class="arch-title">VRAM</text>
+                <text x="435" y="237" text-anchor="middle" class="arch-sub">METRIC</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="panel-flat" id="kgPhasePanel"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: STRATEGY 4 — ONTOLOGY WITH SQL -->
+    <section class="slide" id="slide-5" data-slide="5" data-slide-title="06 · Strategy 4: Ontology + SQL">
+      <div class="eyebrow amber">Strategy 4 · Structured Relational Analytics</div>
+      <h2 class="slide-title">Give Your LLM a World Model: Schema Ontology + Guarded SQL</h2>
+      <p class="lead">
+        Raw <code class="inline">CREATE TABLE</code> DDL tells an LLM <em>how data is stored</em>, not <em>what it means</em>. We separate semantics into a versioned <strong>Minimal Modeling YAML Ontology</strong> (<code class="inline">pagila-ontology.yaml</code>), pair it with live DDL + 3 sample rows, and run a bounded 5-loop SQL state machine.
+      </p>
+
+      <div class="grid-2">
+        <!-- LEFT: ONTOLOGY EXPLORER -->
+        <div class="panel">
+          <span class="badge amber">Minimal Modeling Contract · pagila-ontology.yaml</span>
+          <h3 style="margin-top: 8px;">Explore the Four Ontology Primitives</h3>
+          <div class="tab-bar" id="ontologyTabs" style="margin-top: 10px;">
+            <button class="tab-btn active amber" type="button" data-ont="nodes">Nodes (Allowlist)</button>
+            <button class="tab-btn" type="button" data-ont="edges">Edges (JOINs)</button>
+            <button class="tab-btn" type="button" data-ont="metrics">Metrics (Formulas)</button>
+            <button class="tab-btn" type="button" data-ont="attributes">Attributes</button>
+          </div>
+          <p id="ontologyExplain" style="font-size:0.86rem; color:var(--text-soft); margin:0 0 8px;"></p>
+          <pre class="code-block" id="ontologyCode"></pre>
+        </div>
+
+        <!-- RIGHT: SQL REVIEW GATE + READ-ONLY GUARD -->
+        <div class="panel">
+          <span class="badge rose">Second-Pass SQL Review Gate &amp; Read-Only Guard</span>
+          <h3 style="margin-top: 8px;">Catch Silent SQL Traps Before Execution</h3>
+          <div class="tab-bar" id="sqlTrapTabs" style="margin-top: 10px;">
+            <button class="tab-btn active amber" type="button" data-trap="not_in">Trap 1: Nullable NOT IN</button>
+            <button class="tab-btn" type="button" data-trap="balance">Trap 2: Balance Formula Drift</button>
+          </div>
+          <div style="display:flex; gap:8px; margin-bottom:8px;">
+            <button class="tab-btn active rose" id="sqlBeforeBtn" type="button">Before Review (Naive LLM)</button>
+            <button class="tab-btn" id="sqlAfterBtn" type="button">After SQL Review Gate (Reviewed)</button>
+          </div>
+          <p id="sqlTrapNote" style="font-size:0.84rem; color:var(--text-soft); margin:0 0 6px;"></p>
+          <pre class="code-block" id="sqlTrapCode"></pre>
+
+          <!-- LIVE READ-ONLY GUARD TESTER -->
+          <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);">
+            <strong style="font-size:0.84rem;">Test the Live Read-Only SQL Guard (<code class="inline">sql_db_query</code>):</strong>
+            <div class="tab-bar" style="margin:8px 0;" id="guardPresets">
+              <button class="tab-btn" type="button" data-sql="SELECT COUNT(*) AS available_copies FROM inventory WHERE store_id = 1;">Safe SELECT</button>
+              <button class="tab-btn" type="button" data-sql="WITH rev AS (SELECT SUM(amount) AS total FROM payment) SELECT * FROM rev;">Safe WITH CTE</button>
+              <button class="tab-btn" type="button" data-sql="DELETE FROM rental WHERE return_date IS NULL;">Try DELETE</button>
+              <button class="tab-btn" type="button" data-sql="DROP TABLE customer CASCADE;">Try DROP</button>
+            </div>
+            <textarea id="guardSqlInput" class="guard-input" aria-label="SQL guard test input">SELECT COUNT(*) AS available_copies FROM inventory WHERE store_id = 1;</textarea>
+            <div id="guardResult" class="guard-status ok"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: AGENTIC VERIFICATION & ABSTENTION -->
+    <section class="slide" id="slide-6" data-slide="6" data-slide-title="07 · Agentic Verification">
+      <div class="eyebrow">Closing the Gap · Control Loops</div>
+      <h2 class="slide-title">What Makes It Agentic: Routing, Self-Correction &amp; Honest Abstention</h2>
+      <p class="lead">
+        Four retrieval engines without verification still hallucinate when evidence is missing. Every specialist path enforces explicit quality gates—preferring structured abstention over confident guesswork.
+      </p>
+
+      <div class="grid-3">
+        <div class="panel-flat">
+          <span class="badge violet">1. Router Fan-Out &amp; Filtering</span>
+          <h3 style="margin-top: 8px;"><code class="inline">knowledgerouter</code></h3>
+          <p style="font-size:0.86rem; color:var(--text-soft); margin:6px 0 0;">
+            Classifies via Decisions predicates (with structured-output fallback), decomposes hybrid queries, dispatches <code class="inline">documents</code> to <strong>both</strong> <code class="inline">fusionsearch</code> and <code class="inline">graphsearch</code> in parallel, and drops abstained/failed KG responses via <code class="inline">filter_results_for_synthesis()</code>.
+          </p>
+        </div>
+        <div class="panel-flat">
+          <span class="badge cyan">2. Unstructured &amp; KG Gate</span>
+          <h3 style="margin-top: 8px;"><code class="inline">AnswerValidator</code></h3>
+          <p style="font-size:0.86rem; color:var(--text-soft); margin:6px 0 0;">
+            Combines retrieval confidence gating, LLM document grading, bounded query rewriting, strict regex membership checks on every <code class="inline">[Source: arxiv_id]</code> tag, and a post-generation grounding judge.
+          </p>
+        </div>
+        <div class="panel-flat">
+          <span class="badge amber">3. Structured SQL Gate</span>
+          <h3 style="margin-top: 8px;">Bounded 5-Loop State Machine</h3>
+          <p style="font-size:0.86rem; color:var(--text-soft); margin:6px 0 0;">
+            Ontology nodes enforce table allowlisting; structured output emits reasoning + exclusively SQL or final answer; a second-pass SQL Review Gate + read-only guard audits every query before PostgreSQL executes it.
+          </p>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE CITATION VERIFIER MINI-DEMO -->
+      <div class="panel" style="margin-top: 18px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+          <div>
+            <span class="badge emerald">Interactive Demo · Post-Generation Citation Verifier</span>
+            <div style="font-size:0.83rem; color:var(--text-muted); margin-top:3px;">
+              Retrieved source set: <code class="inline">["2205.14135", "2307.08691"]</code>
+            </div>
+          </div>
+          <div class="tab-bar" style="margin-bottom:0;" id="citationDemoTabs">
+            <button class="tab-btn active emerald" type="button" data-cit="valid">Valid Grounded Draft</button>
+            <button class="tab-btn" type="button" data-cit="hallucinated">Hallucinated arXiv ID</button>
+            <button class="tab-btn" type="button" data-cit="uncited">Missing Citations</button>
+          </div>
+        </div>
+        <pre class="code-block" id="citationDraftCode"></pre>
+        <div id="citationVerdict" class="guard-status ok"></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: INTERACTIVE END-TO-END WALKTHROUGHS (A-D) -->
+    <section class="slide" id="slide-7" data-slide="7" data-slide-title="08 · Walkthroughs (A–D)">
+      <div class="eyebrow cyan">How It Works in Practice</div>
+      <h2 class="slide-title">Four End-to-End Execution Walkthroughs</h2>
+      <p class="lead">
+        Pick a real scenario from the repository and step through the live agent trajectory—from intent classification and retrieval fusion to verification and auditable output.
+      </p>
+
+      <div class="panel">
+        <div class="tab-bar" id="walkthroughTabs">
+          <button class="tab-btn active cyan" type="button" data-wt="a">A · Hybrid Papers (arXiv)</button>
+          <button class="tab-btn" type="button" data-wt="b">B · KG + PathRAG (arXiv)</button>
+          <button class="tab-btn" type="button" data-wt="c">C · Ontology + SQL (Pagila)</button>
+          <button class="tab-btn" type="button" data-wt="d">D · Hybrid Multi-Source Route</button>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:10px; background:var(--bg-elev); border:1px solid var(--border);">
+          <div>
+            <span class="badge violet" id="wtDomainBadge">arXiv CS.AI · Fusion Search</span>
+            <div id="wtQuestion" style="font-weight:700; margin-top:5px; font-size:0.95rem;"></div>
+          </div>
+          <div style="display:flex; gap:8px; flex-shrink:0;">
+            <button class="btn" id="wtPrevBtn" type="button">← Step</button>
+            <button class="btn btn-primary" id="wtNextBtn" type="button">Next Step →</button>
+            <button class="btn" id="wtAutoBtn" type="button">▶ Autoplay</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 14px; align-items: start;">
+          <div class="trace-list" id="wtTraceList"></div>
+          <div class="panel-flat" style="margin-top: 14px;">
+            <span class="badge emerald" id="wtInspectBadge">Step Output Inspector</span>
+            <h3 id="wtInspectTitle" style="margin-top: 8px;"></h3>
+            <p id="wtInspectSummary" style="font-size:0.86rem; color:var(--text-soft); margin:6px 0;"></p>
+            <pre class="code-block" id="wtInspectPayload"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: PRAGMATIC TRADE-OFFS, CONCLUSION & REFERENCES -->
+    <section class="slide" id="slide-8" data-slide="8" data-slide-title="09 · Trade-Offs &amp; Takeaways">
+      <div class="eyebrow emerald">Pragmatic Architecture &amp; Conclusion</div>
+      <h2 class="slide-title">Four Search Strategies. Only Two Operational Stores.</h2>
+      <p class="lead">
+        Multi-strategy RAG does not require a four-database zoo. By consolidating lexical + vector + KG vectors in <strong>OpenSearch</strong> and table-graph + relational truth in <strong>PostgreSQL</strong>, teams get full multi-strategy power with lean operations.
+      </p>
+
+      <div class="panel">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
+          <strong style="font-size:0.88rem;">Compare operational footprint:</strong>
+          <div class="tab-bar" style="margin-bottom:0;" id="infraTabs">
+            <button class="tab-btn active emerald" type="button" data-infra="pragmatic">2 Stores: OpenSearch + PostgreSQL (Used Here)</button>
+            <button class="tab-btn" type="button" data-infra="sprawl">4 Separate Databases (Typical Sprawl)</button>
+          </div>
+        </div>
+        <div id="infraView"></div>
+      </div>
+
+      <div class="grid-4" style="margin-top: 18px;">
+        <div class="panel-flat">
+          <span class="badge cyan">Fixable in Data</span>
+          <h3 style="margin-top: 8px;">No Prompt-Hacking</h3>
+          <p style="font-size:0.82rem; color:var(--text-muted); margin:0;">Tune BM25 boosts, KG hops, or a single YAML <code class="inline">edge</code>/<code class="inline">metric</code> in git.</p>
+        </div>
+        <div class="panel-flat">
+          <span class="badge violet">Resilient</span>
+          <h3 style="margin-top: 8px;">Graceful Fallback</h3>
+          <p style="font-size:0.82rem; color:var(--text-muted); margin:0;">Embedding outage → BM25; Reranker error → RRF; KG abstain → dropped.</p>
+        </div>
+        <div class="panel-flat">
+          <span class="badge emerald">Predictable</span>
+          <h3 style="margin-top: 8px;">Bounded Budgets</h3>
+          <p style="font-size:0.82rem; color:var(--text-muted); margin:0;">Token caps, ≤3 DFS hops, retry limits, and 5-loop SQL ceiling.</p>
+        </div>
+        <div class="panel-flat">
+          <span class="badge amber">Verifiable</span>
+          <h3 style="margin-top: 8px;">Full Audit Trail</h3>
+          <p style="font-size:0.82rem; color:var(--text-muted); margin:0;">Every prose claim carries an arXiv ID; every number exposes executed SQL.</p>
+        </div>
+      </div>
+
+      <div class="callout" style="border-left-color: var(--emerald); margin-top: 20px;">
+        <strong>Key Takeaway:</strong> Closing the Agentic RAG gap is not about finding one magical embedding model. It is about composing <strong>Keyword (BM25)</strong>, <strong>Semantic (kNN + RRF + Rerank)</strong>, <strong>Knowledge Graph (Dual-Level + PathRAG)</strong>, and <strong>Ontology-Guided SQL</strong> under disciplined agentic routing and verification.
+      </div>
+
+      <h3 style="margin-top: 28px;">Explore the Reference Implementation</h3>
+      <div class="link-grid">
+        <a class="ref-card" href="https://github.com/apssouza22/production-rag/blob/main/README.md" target="_blank" rel="noopener">
+          <span class="badge cyan">Quick Start</span>
+          <h3 style="margin-top: 8px;">Project Overview &amp; Docker Stack</h3>
+          <p>Launch PostgreSQL, OpenSearch, and the FastAPI + LangGraph agents locally.</p>
+        </a>
+        <a class="ref-card" href="https://github.com/apssouza22/production-rag/blob/main/docs/ARTICLE.md" target="_blank" rel="noopener">
+          <span class="badge violet">Deep Dive</span>
+          <h3 style="margin-top: 8px;">Architecture Deep Dive</h3>
+          <p>Ingestion, retrieval, agents, Langfuse tracing, and fault-tolerance policies.</p>
+        </a>
+        <a class="ref-card" href="https://github.com/apssouza22/production-rag/blob/main/docs/opensearch-search.md" target="_blank" rel="noopener">
+          <span class="badge cyan">Strategies 1 &amp; 2</span>
+          <h3 style="margin-top: 8px;">Hybrid Search &amp; OpenSearch Design</h3>
+          <p>BM25 analyzers, HNSW kNN vectors, native RRF (k=60), and reranking.</p>
+        </a>
+        <a class="ref-card" href="https://github.com/apssouza22/production-rag/blob/main/docs/knowledge-graph.md" target="_blank" rel="noopener">
+          <span class="badge emerald">Strategy 3</span>
+          <h3 style="margin-top: 8px;">Dual-Level KG &amp; PathRAG</h3>
+          <p>Entity/relation extraction, Postgres table graph, and bounded path discovery.</p>
+        </a>
+        <a class="ref-card" href="https://github.com/apssouza22/production-rag/blob/main/docs/onboarding.md" target="_blank" rel="noopener">
+          <span class="badge amber">Code Map</span>
+          <h3 style="margin-top: 8px;">Onboarding &amp; Project Layout</h3>
+          <p>Where the ontology YAML, Knowledge Router, and specialist agents live.</p>
+        </a>
+        <a class="ref-card" href="https://github.com/apssouza22/production-rag/blob/main/docs/evals.md" target="_blank" rel="noopener">
+          <span class="badge rose">Benchmarks</span>
+          <h3 style="margin-top: 8px;">Evaluation Framework</h3>
+          <p>Continuous retrieval recall, grounding, and Text-to-SQL execution accuracy.</p>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <div class="presenter-dock" id="presenterDock" aria-label="Presenter controls">
+    <button class="btn" id="prevSlideBtn" type="button">← Prev</button>
+    <span class="slide-counter" id="slideCounter">1 / 9</span>
+    <select class="slide-select" id="slideSelect" aria-label="Jump to slide"></select>
+    <button class="btn" id="nextSlideBtn" type="button">Next →</button>
+    <button class="btn" id="exitPresenterBtn" type="button">Exit <span class="kbd">Esc</span></button>
+  </div>
+
+  <script>
+    (function () {
+      const rootHtml = document.documentElement;
+      const body = document.body;
+      const progressFill = document.getElementById("progressFill");
+      const themeToggleBtn = document.getElementById("themeToggleBtn");
+      const themeIcon = document.getElementById("themeIcon");
+      const themeLabel = document.getElementById("themeLabel");
+      const presenterToggleBtn = document.getElementById("presenterToggleBtn");
+      const presenterLabel = document.getElementById("presenterLabel");
+      const startPresentingBtn = document.getElementById("startPresentingBtn");
+      const exitPresenterBtn = document.getElementById("exitPresenterBtn");
+      const prevSlideBtn = document.getElementById("prevSlideBtn");
+      const nextSlideBtn = document.getElementById("nextSlideBtn");
+      const slideCounter = document.getElementById("slideCounter");
+      const slideSelect = document.getElementById("slideSelect");
+
+      let currentSlide = 0;
+
+      function getSlides() {
+        return Array.from(document.querySelectorAll("section.slide"));
+      }
+
+      function populateSlideSelect() {
+        const slides = getSlides();
+        slideSelect.innerHTML = "";
+        slides.forEach((sec, idx) => {
+          const opt = document.createElement("option");
+          opt.value = String(idx);
+          opt.textContent = sec.dataset.slideTitle || ("Slide " + (idx + 1));
+          slideSelect.appendChild(opt);
+        });
+      }
+
+      function updateNavHighlight(idx) {
+        document.querySelectorAll(".nav-pill").forEach((pill) => {
+          pill.classList.toggle("active", Number(pill.dataset.slideTarget) === idx);
+        });
+      }
+
+      function showSlide(idx) {
+        const slides = getSlides();
+        if (!slides.length) return;
+        currentSlide = Math.max(0, Math.min(idx, slides.length - 1));
+        slides.forEach((sec, i) => {
+          sec.classList.toggle("active-slide", i === currentSlide);
+        });
+        slideCounter.textContent = (currentSlide + 1) + " / " + slides.length;
+        slideSelect.value = String(currentSlide);
+        prevSlideBtn.disabled = currentSlide === 0;
+        nextSlideBtn.disabled = currentSlide === slides.length - 1;
+        updateNavHighlight(currentSlide);
+        if (body.classList.contains("presenter-mode")) {
+          const pct = ((currentSlide + 1) / slides.length) * 100;
+          progressFill.style.width = pct.toFixed(1) + "%";
+          document.getElementById("slidesRoot").scrollTop = 0;
+        }
+      }
+
+      function setPresenterMode(enabled) {
+        body.classList.toggle("presenter-mode", enabled);
+        presenterLabel.textContent = enabled ? "Article View" : "Present";
+        if (enabled) {
+          showSlide(currentSlide);
+        } else {
+          updateScrollProgress();
+          const target = getSlides()[currentSlide];
+          if (target) target.scrollIntoView({ behavior: "instant" });
+        }
+      }
+
+      function toggleTheme() {
+        const isDark = rootHtml.getAttribute("data-theme") === "dark";
+        const next = isDark ? "light" : "dark";
+        rootHtml.setAttribute("data-theme", next);
+        themeIcon.textContent = next === "dark" ? "☀" : "☾";
+        themeLabel.textContent = next === "dark" ? "Light" : "Dark";
+      }
+
+      function updateScrollProgress() {
+        if (body.classList.contains("presenter-mode")) return;
+        const doc = document.documentElement;
+        const scrollMax = Math.max(1, doc.scrollHeight - window.innerHeight);
+        const pct = Math.min(100, Math.max(0, (window.scrollY / scrollMax) * 100));
+        progressFill.style.width = pct.toFixed(1) + "%";
+
+        const slides = getSlides();
+        let activeIdx = 0;
+        slides.forEach((sec, idx) => {
+          const rect = sec.getBoundingClientRect();
+          if (rect.top <= 160) activeIdx = idx;
+        });
+        currentSlide = activeIdx;
+        updateNavHighlight(activeIdx);
+      }
+
+      themeToggleBtn.addEventListener("click", toggleTheme);
+      presenterToggleBtn.addEventListener("click", () => setPresenterMode(!body.classList.contains("presenter-mode")));
+      startPresentingBtn.addEventListener("click", () => setPresenterMode(true));
+      exitPresenterBtn.addEventListener("click", () => setPresenterMode(false));
+      prevSlideBtn.addEventListener("click", () => showSlide(currentSlide - 1));
+      nextSlideBtn.addEventListener("click", () => showSlide(currentSlide + 1));
+      slideSelect.addEventListener("change", (e) => showSlide(Number(e.target.value)));
+
+      document.querySelectorAll(".nav-pill").forEach((pill) => {
+        pill.addEventListener("click", (e) => {
+          const idx = Number(pill.dataset.slideTarget);
+          if (body.classList.contains("presenter-mode")) {
+            e.preventDefault();
+            showSlide(idx);
+          }
+        });
+      });
+
+      window.addEventListener("scroll", updateScrollProgress, { passive: true });
+      window.addEventListener("keydown", (e) => {
+        const tag = (e.target && e.target.tagName) || "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (e.key === "t" || e.key === "T") {
+          toggleTheme();
+        } else if (e.key === "p" || e.key === "P") {
+          setPresenterMode(!body.classList.contains("presenter-mode"));
+        } else if (e.key === "Escape" && body.classList.contains("presenter-mode")) {
+          setPresenterMode(false);
+        } else if (body.classList.contains("presenter-mode")) {
+          if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
+            e.preventDefault();
+            showSlide(currentSlide + 1);
+          } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+            e.preventDefault();
+            showSlide(currentSlide - 1);
+          } else if (e.key === "Home") {
+            showSlide(0);
+          } else if (e.key === "End") {
+            showSlide(getSlides().length - 1);
+          }
+        }
+      });
+
+      /* ===== STEP 2: RETRIEVAL GAPS EXPLORER ===== */
+      const gapData = {
+        lexical: {
+          badge: "Gap 1 · Lexical Precision",
+          badgeClass: "cyan",
+          title: "Exact Identifiers, Acronyms & Rare Tokens",
+          classicHead: "Blurs Exact Tokens in Dense Embedding Space",
+          classicDesc: "Dense embeddings map '1706.03762', 'LoRA', and 'QLoRA' into overlapping neighborhoods. Vector search frequently pulls topically similar Transformer surveys while ranking the exact table or paper ID below top-5.",
+          strategyPill: "Solved By: Keyword Search (BM25) + RRF",
+          agenticHead: "Exact Lexical Anchoring with Contextualized Boosts",
+          agenticDesc: "OpenSearch BM25 scores contextualized_text^4 and chunk_text^2 with Snowball stemming and controlled fuzziness (AUTO, prefix_length: 2)—pinpointing exact paper IDs, acronyms, and benchmark names while staying online even if embeddings fail."
+        },
+        semantic: {
+          badge: "Gap 2 · Vocabulary Mismatch",
+          badgeClass: "violet",
+          title: "Paraphrased & Conceptual Research Questions",
+          classicHead: "Pure Keyword Search Returns Sparse or Noisy Hits",
+          classicDesc: "When a user asks about 'long-range dependencies without recurrence' while the paper discusses 'scaled dot-product self-attention and positional encodings', lexical matching misses the best passage entirely.",
+          strategyPill: "Solved By: Semantic kNN + Native RRF + Jina Rerank",
+          agenticHead: "Asymmetric Dense Embeddings Fused via Rank Position",
+          agenticDesc: "OpenSearch runs HNSW cosine kNN (retrieval.query vs retrieval.passage) alongside BM25 in a single hybrid query, fuses ranks via RRF (k=60), and passes candidates to a Jina cross-encoder reranker."
+        },
+        relational: {
+          badge: "Gap 3 · Cross-Document Relational",
+          badgeClass: "emerald",
+          title: "Thematic Synthesis & Multi-Hop Entity Chains",
+          classicHead: "Flat Top-K Passages Miss Global Graph Structure",
+          classicDesc: "Even great hybrid chunk search retrieves isolated excerpts. Linking PEFT methods in Paper A to NF4 quantization in Paper B and memory benchmarks in Paper C requires graph traversal—not stuffing 30 fragmented chunks into a prompt.",
+          strategyPill: "Solved By: Dual-Level KG + PathRAG",
+          agenticHead: "Entity/Relation kNN + Bounded Multi-Hop Narration",
+          agenticDesc: "An LLM extracts low-level entity and high-level thematic keywords, queries OpenSearch kg-entities and kg-relations, hydrates PostgreSQL kg_nodes/kg_edges, runs PathRAG DFS (up to 3 hops), and fetches provenance chunks via source_chunk_keys."
+        },
+        structured: {
+          badge: "Gap 4 · Structured Analytics & Business Rules",
+          badgeClass: "amber",
+          title: "Exact Counts, Joins & Derived Financial Formulas",
+          classicHead: "Chunk Sampling Cannot Count; Raw DDL Invents Formulas",
+          classicDesc: "Retrieving 5 text rows can never compute COUNT(*) or SUM(amount) over a table. Even raw-DDL Text-to-SQL silently drops overdue late fees from customer_balance or writes nullable NOT IN traps that return zero rows.",
+          strategyPill: "Solved By: Minimal Modeling Ontology + Guarded SQL",
+          agenticHead: "Versioned YAML World Model + Second-Pass SQL Review",
+          agenticDesc: "Curated YAML nodes (table allowlist), canonical JOIN edges, and multi-CTE metrics pair with live DDL + 3 sample rows, a dedicated SQL Review Gate, a strict read-only guard, and bounded 5-iteration self-correction."
+        }
+      };
+
+      let activeGapKey = "lexical";
+      let activeGapView = "both";
+
+      function renderGapDetail() {
+        const g = gapData[activeGapKey];
+        const badge = document.getElementById("gapDetailBadge");
+        badge.textContent = g.badge;
+        badge.className = "badge " + g.badgeClass;
+        document.getElementById("gapDetailTitle").textContent = g.title;
+        document.getElementById("gapClassicHead").textContent = g.classicHead;
+        document.getElementById("gapClassicDesc").textContent = g.classicDesc;
+        document.getElementById("gapStrategyPill").textContent = g.strategyPill;
+        document.getElementById("gapAgenticHead").textContent = g.agenticHead;
+        document.getElementById("gapAgenticDesc").textContent = g.agenticDesc;
+
+        const grid = document.getElementById("gapCompareGrid");
+        const cBox = document.getElementById("gapClassicBox");
+        const aBox = document.getElementById("gapAgenticBox");
+        cBox.style.display = activeGapView === "agentic" ? "none" : "block";
+        aBox.style.display = activeGapView === "classic" ? "none" : "block";
+        grid.style.gridTemplateColumns = activeGapView === "both" ? "" : "1fr";
+      }
+
+      document.querySelectorAll("#gapCards .gap-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          activeGapKey = card.dataset.gap;
+          document.querySelectorAll("#gapCards .gap-card").forEach((c) => c.classList.toggle("selected", c === card));
+          renderGapDetail();
+        });
+      });
+      document.querySelectorAll("#gapModeTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeGapView = btn.dataset.gapView;
+          document.querySelectorAll("#gapModeTabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          renderGapDetail();
+        });
+      });
+      renderGapDetail();
+
+      /* ===== STEP 2: LIVE KNOWLEDGE ROUTER SIMULATOR ===== */
+      const routerScenarios = {
+        papers: {
+          nodes: ["n-query", "n-kr", "n-fs", "n-gs", "n-syn"],
+          edges: ["e-q-kr", "e-kr-fs", "e-kr-gs", "e-fs-syn", "e-gs-syn"],
+          abstainedNode: null,
+          desc: "<strong>Research Paper Query:</strong> <code>knowledgerouter</code> classifies source = <code>documents</code> and automatically fans out in parallel to <strong>Fusion Search</strong> (BM25 + kNN → RRF + Jina Rerank) AND the <strong>Graph Search Companion</strong> (Dual-Level KG + PathRAG). Synthesis merges deep passage prose with unique cross-paper graph bridges."
+        },
+        kg_abstain: {
+          nodes: ["n-query", "n-kr", "n-fs", "n-gs", "n-syn"],
+          edges: ["e-q-kr", "e-kr-fs", "e-kr-gs", "e-fs-syn"],
+          abstainedNode: "n-gs",
+          desc: "<strong>Graceful Degradation (KG Abstained):</strong> Both <code>fusionsearch</code> and <code>graphsearch</code> run in parallel, but the KG companion detects sparse entity coverage and abstains. <code>filter_results_for_synthesis()</code> drops the abstained KG output automatically so the user gets a clean, cited Fusion Search answer without noise."
+        },
+        sql: {
+          nodes: ["n-query", "n-kr", "n-sql", "n-syn"],
+          edges: ["e-q-kr", "e-kr-sql", "e-sql-syn"],
+          abstainedNode: null,
+          desc: "<strong>Relational Analytics Query:</strong> Classified as <code>database</code> only. <code>texttosql</code> loads the 15 allowlisted Pagila tables from <code>pagila-ontology.yaml</code>, inspects live DDL + 3 sample rows, passes the SQL Review Gate and read-only guard, and returns exact PostgreSQL rows + audited SQL."
+        },
+        hybrid: {
+          nodes: ["n-query", "n-kr", "n-fs", "n-gs", "n-sql", "n-syn"],
+          edges: ["e-q-kr", "e-kr-fs", "e-kr-gs", "e-kr-sql", "e-fs-syn", "e-gs-syn", "e-sql-syn"],
+          abstainedNode: null,
+          desc: "<strong>Hybrid Multi-Source Query:</strong> The router decomposes one compound question into targeted sub-questions—sending exact revenue aggregation to <code>texttosql</code> while dispatching paper explanations concurrently to <code>fusionsearch</code> + <code>graphsearch</code>, then synthesizing one unified, verifiable answer."
+        }
+      };
+
+      function renderRouterScenario(key) {
+        const s = routerScenarios[key];
+        ["n-query", "n-kr", "n-fs", "n-gs", "n-sql", "n-syn"].forEach((id) => {
+          const el = document.getElementById(id);
+          el.classList.toggle("active", s.nodes.includes(id));
+          el.classList.toggle("rose", s.abstainedNode === id);
+        });
+        ["e-q-kr", "e-kr-fs", "e-kr-gs", "e-kr-sql", "e-fs-syn", "e-gs-syn", "e-sql-syn"].forEach((id) => {
+          const el = document.getElementById(id);
+          el.classList.toggle("active", s.edges.includes(id));
+        });
+        document.getElementById("routerScenarioDesc").innerHTML = s.desc;
+      }
+
+      document.querySelectorAll("#routerScenarioTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#routerScenarioTabs .tab-btn").forEach((b) => b.classList.remove("active", "cyan"));
+          btn.classList.add("active", "cyan");
+          renderRouterScenario(btn.dataset.scenario);
+        });
+      });
+      renderRouterScenario("papers");
+
+      /* ===== STEP 3: INTERACTIVE RRF + RERANK LAB ===== */
+      const rrfChunks = [
+        {
+          id: "2205.14135",
+          title: "FlashAttention: Fast & Memory-Efficient Exact Attention with IO-Awareness",
+          snippet: "Splits Q, K, V into SRAM blocks and applies online softmax tiling—cutting HBM reads/writes without approximating the exact attention matrix.",
+          bm25Rank: 2,
+          vecRank: 1,
+          rerankScore: 0.96,
+          note: "Exact match + exact conceptual answer"
+        },
+        {
+          id: "2307.08691",
+          title: "FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning",
+          snippet: "Further reduces non-matmul FLOPs and HBM traffic across thread blocks on top of FlashAttention's exact tiled softmax.",
+          bm25Rank: 1,
+          vecRank: 4,
+          rerankScore: 0.84,
+          note: "Highest BM25 lexical density on 'FlashAttention' + 'HBM'"
+        },
+        {
+          id: "2006.04768",
+          title: "Linformer: Self-Attention with Linear Complexity",
+          snippet: "Projects keys and values to low-rank matrices to reduce attention memory complexity via low-rank approximation.",
+          bm25Rank: 4,
+          vecRank: 2,
+          rerankScore: 0.31,
+          note: "High vector similarity, but VIOLATES 'without approximating'"
+        },
+        {
+          id: "1706.03762",
+          title: "Attention Is All You Need",
+          snippet: "Defines scaled dot-product attention softmax(QK^T / sqrt(d_k))V and multi-head attention across sequence positions.",
+          bm25Rank: 3,
+          vecRank: 3,
+          rerankScore: 0.52,
+          note: "Foundational definition, no HBM IO-tiling details"
+        }
+      ];
+
+      let rrfMode = "rrf";
+      const rrfKSlider = document.getElementById("rrfKSlider");
+      const rrfKValue = document.getElementById("rrfKValue");
+
+      function renderRrfLab() {
+        const k = Number(rrfKSlider.value);
+        rrfKValue.textContent = String(k);
+        rrfKSlider.disabled = rrfMode !== "rrf";
+
+        const scored = rrfChunks.map((c) => {
+          const rrfScore = 1 / (k + c.bm25Rank) + 1 / (k + c.vecRank);
+          let metric = 0;
+          let label = "";
+          if (rrfMode === "bm25") {
+            metric = 1 / c.bm25Rank;
+            label = "BM25 Rank #" + c.bm25Rank;
+          } else if (rrfMode === "vector") {
+            metric = 1 / c.vecRank;
+            label = "kNN Rank #" + c.vecRank;
+          } else if (rrfMode === "rrf") {
+            metric = rrfScore;
+            label = "RRF " + rrfScore.toFixed(4);
+          } else {
+            metric = c.rerankScore;
+            label = "Jina " + c.rerankScore.toFixed(2);
+          }
+          return { ...c, metric, label, rrfScore };
+        });
+
+        scored.sort((a, b) => b.metric - a.metric);
+        const maxMetric = Math.max(...scored.map((s) => s.metric), 0.0001);
+
+        const listEl = document.getElementById("rrfResultsList");
+        listEl.innerHTML = scored
+          .map((item, idx) => {
+            const pct = Math.max(12, Math.round((item.metric / maxMetric) * 100));
+            return (
+              '<div class="rrf-row ' + (idx === 0 ? "top-hit" : "") + '">' +
+              '<div class="rank-num">#' + (idx + 1) + "</div>" +
+              "<div>" +
+              '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">' +
+              "<strong>" + item.title + "</strong>" +
+              '<span class="badge cyan">arXiv:' + item.id + "</span>" +
+              "</div>" +
+              '<div style="font-size:0.81rem; color:var(--text-muted); margin-top:3px;">' + item.snippet + "</div>" +
+              '<div style="font-size:0.74rem; color:var(--text-soft); margin-top:4px;">BM25 #' + item.bm25Rank + " · Vector kNN #" + item.vecRank + " · <em>" + item.note + "</em></div>" +
+              "</div>" +
+              '<div class="rrf-score-col" style="text-align:right;">' +
+              '<div style="font-family:var(--font-mono); font-size:0.79rem; font-weight:700;">' + item.label + "</div>" +
+              '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;"></div></div>' +
+              "</div>" +
+              "</div>"
+            );
+          })
+          .join("");
+
+        const takeaways = {
+          bm25: "<strong>BM25 Only:</strong> Locks onto exact tokens ('FlashAttention', 'HBM'), putting FlashAttention-2 #1, but does not score conceptual intent.",
+          vector: "<strong>Semantic kNN Only:</strong> Ranks FlashAttention #1, but promotes <em>Linformer</em> to #2 even though Linformer uses low-rank <strong>approximation</strong>—directly contradicting the user's constraint.",
+          rrf: "<strong>Hybrid RRF (k=" + k + "):</strong> Combines ranks via <code>1/(k + rank_BM25) + 1/(k + rank_kNN)</code> with zero weight tuning. FlashAttention (2205.14135) takes #1 cleanly and Linformer drops.",
+          rerank: "<strong>Hybrid RRF + Jina Cross-Encoder:</strong> Jointly reads query + chunk text—immediately catching the negation <em>'without approximating'</em> and demoting Linformer (0.31) to last place."
+        };
+        document.getElementById("rrfTakeaway").innerHTML = takeaways[rrfMode];
+      }
+
+      document.querySelectorAll("#rrfModeTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          rrfMode = btn.dataset.rrfMode;
+          document.querySelectorAll("#rrfModeTabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          renderRrfLab();
+        });
+      });
+      rrfKSlider.addEventListener("input", renderRrfLab);
+      renderRrfLab();
+
+      /* FusionSearch Loop Stepper */
+      const fusionLoopData = {
+        retrieve: "<strong>1. Hybrid Retrieve + Rerank:</strong> Calls <code>SearchService.search_rrf()</code> → OpenSearch native RRF (<code>k=60</code>), over-fetching by <code>rerank_candidate_multiplier</code>, then Jina cross-encoder rerank (degrades gracefully to RRF order on error).",
+        confidence: "<strong>2. Confidence Gate (<code>check_retrieval_score</code>):</strong> Computes retrieval confidence over filtered hits. If below threshold or zero hits, the graph routes directly to <strong>Abstain</strong> instead of forcing the LLM to guess from noise.",
+        grade: "<strong>3. LLM Grader (<code>grade_documents</code>):</strong> Binary relevance check confirming retrieved passages actually answer the user's question before generating prose.",
+        rewrite: "<strong>4. Query Rewrite (<code>rewrite_query</code>):</strong> If grading fails and retrieval attempts remain, structured output expands/refines the query and loops back to OpenSearch.",
+        validate: "<strong>5. Post-Generation <code>AnswerValidator</code>:</strong> Regex-verifies every <code>[Source: arxiv_id]</code> tag against the retrieved set and runs a grounding judge—replacing unsupported drafts with structured abstention."
+      };
+      function renderFusionLoop(key) {
+        document.getElementById("fusionLoopDetail").innerHTML = fusionLoopData[key];
+      }
+      document.querySelectorAll("#fusionLoopSteps .loop-step").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#fusionLoopSteps .loop-step").forEach((b) => b.classList.toggle("active", b === btn));
+          renderFusionLoop(btn.dataset.loop);
+        });
+      });
+      renderFusionLoop("retrieve");
+
+      /* ===== STEP 3: INTERACTIVE KG + PATHRAG VISUALIZER ===== */
+      const kgPhases = {
+        "1": {
+          seeds: [],
+          pathNodes: [],
+          relEdges: [],
+          pathEdges: [],
+          html:
+            '<span class="badge emerald">Phase 1 · Dual-Level Keyword Extraction</span>' +
+            '<h3 style="margin-top:8px;">Split Query into Entity &amp; Thematic Channels</h3>' +
+            '<p style="font-size:0.86rem; color:var(--text-soft);">Unlike flat RAG, KG search never embeds the raw question against chunks. An LLM extracts two complementary keyword sets:</p>' +
+            '<div class="gap-query"><strong>Low-Level (Entities):</strong> ["LoRA", "QLoRA", "NF4", "VRAM"]<br/><strong>High-Level (Themes):</strong> ["parameter-efficient fine-tuning", "quantization trade-offs", "benchmark evaluation"]</div>'
+        },
+        "2": {
+          seeds: ["kgn-lora", "kgn-qlora", "kgn-nf4", "kgn-mem"],
+          pathNodes: [],
+          relEdges: ["kge-lora-qlora", "kge-qlora-nf4", "kge-qlora-mmlu"],
+          pathEdges: [],
+          html:
+            '<span class="badge cyan">Phase 2 · Parallel OpenSearch kNN + PostgreSQL Hydration</span>' +
+            '<h3 style="margin-top:8px;">Anchor Seed Nodes &amp; Thematic Edges</h3>' +
+            '<p style="font-size:0.86rem; color:var(--text-soft);">Low-level vectors search <code class="inline">kg-entities</code> (cyan seed nodes); high-level vectors search <code class="inline">kg-relations</code> (violet edges). Matched IDs hydrate merged nodes and weights from PostgreSQL <code class="inline">kg_nodes</code> and <code class="inline">kg_edges</code> partitioned by <code class="inline">ingestion_name</code>.</p>'
+        },
+        "3": {
+          seeds: ["kgn-lora"],
+          pathNodes: ["kgn-lora", "kgn-qlora", "kgn-nf4", "kgn-mem", "kgn-mmlu"],
+          relEdges: [],
+          pathEdges: ["kge-lora-qlora", "kge-qlora-nf4", "kge-nf4-mem", "kge-mem-mmlu"],
+          html:
+            '<span class="badge emerald">Phase 3 · PathRAG Multi-Hop Discovery (≤ 3 Hops)</span>' +
+            '<h3 style="margin-top:8px;">Bounded DFS + Edge-Flow Scoring + Prose Narration</h3>' +
+            '<p style="font-size:0.86rem; color:var(--text-soft);"><code class="inline">PathDiscover</code> walks a node-capped subgraph between seeds, ranks paths by edge-flow decay (<code class="inline">weight_alpha</code>), and narrates multi-hop chains directly into context:</p>' +
+            '<pre class="code-block">LoRA (METHOD) --[extends_to]--> QLoRA (METHOD)\n  --[uses_format]--> NF4 (QUANT)\n  --[reduces]--> VRAM (METRIC)\n  --[tradeoff_on]--> MMLU (BENCH)</pre>'
+        },
+        "4": {
+          seeds: ["kgn-lora", "kgn-qlora"],
+          pathNodes: ["kgn-nf4", "kgn-mem", "kgn-mmlu"],
+          relEdges: [],
+          pathEdges: ["kge-lora-qlora", "kge-qlora-nf4", "kge-nf4-mem"],
+          html:
+            '<span class="badge violet">Phase 4 · Provenance-First Chunk Grounding</span>' +
+            '<h3 style="margin-top:8px;">Graph Routes, Chunks Cite</h3>' +
+            '<p style="font-size:0.86rem; color:var(--text-soft);">Every hydrated node and edge carries <code class="inline">source_chunk_keys</code> pointing back to <code class="inline">arxiv-papers-chunks</code>. The retriever fetches raw chunk text by key, optionally cross-encoder reranks it, and packs token-budgeted context:</p>' +
+            '<pre class="code-block">Resolved provenance keys:\n  • 2106.09685:4  (LoRA rank decomposition)\n  • 2305.14314:2  (QLoRA 4-bit NormalFloat)\n  • 2305.14314:7  (MMLU & 65B VRAM savings)</pre>'
+        }
+      };
+
+      function renderKgPhase(phaseKey) {
+        const p = kgPhases[phaseKey];
+        ["kgn-lora", "kgn-qlora", "kgn-nf4", "kgn-attn", "kgn-mmlu", "kgn-mem"].forEach((id) => {
+          const el = document.getElementById(id);
+          el.classList.toggle("seed", p.seeds.includes(id));
+          el.classList.toggle("path-hit", p.pathNodes.includes(id));
+        });
+        ["kge-lora-qlora", "kge-qlora-nf4", "kge-nf4-mem", "kge-qlora-mmlu", "kge-mem-mmlu", "kge-lora-attn"].forEach((id) => {
+          const el = document.getElementById(id);
+          el.classList.toggle("rel-hit", p.relEdges.includes(id));
+          el.classList.toggle("path-hit", p.pathEdges.includes(id));
+        });
+        document.getElementById("kgPhasePanel").innerHTML = p.html;
+      }
+
+      document.querySelectorAll("#kgPhaseTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#kgPhaseTabs .tab-btn").forEach((b) => b.classList.remove("active", "emerald"));
+          btn.classList.add("active", "emerald");
+          renderKgPhase(btn.dataset.kgPhase);
+        });
+      });
+      renderKgPhase("1");
+
+      /* ===== STEP 3: ONTOLOGY EXPLORER, SQL REVIEW GATE & READ-ONLY GUARD ===== */
+      const ontologyData = {
+        nodes: {
+          explain: "Curated business entities (15 Pagila base tables). Node IDs directly enforce database tool table allowlisting—blocking internal, audit, or sensitive tables at runtime.",
+          code: `nodes:
+  - id: customer
+    description: Rental store customer account and contact profile.
+    query: >-
+      SELECT customer_id, first_name, last_name, email, store_id
+      FROM customer ORDER BY customer_id LIMIT 5
+  - id: inventory
+    description: Physical DVD copy of a film at a specific store.
+    query: >-
+      SELECT inventory_id, film_id, store_id
+      FROM inventory ORDER BY inventory_id LIMIT 5`
+        },
+        edges: {
+          explain: "Explicit directed foreign-key relationships paired with working JOIN templates so the LLM never invents join columns across multi-table paths.",
+          code: `edges:
+  - relation: payment_processed_by_staff
+    source_id: payment
+    target_id: staff
+    description: Staff who processed the payment.
+    query: >-
+      SELECT src.staff_id, tgt.staff_id
+      FROM payment src JOIN staff tgt ON src.staff_id = tgt.staff_id LIMIT 5
+  - relation: staff_works_for_store
+    source_id: staff
+    target_id: store
+    description: Store where the staff member works.
+    query: >-
+      SELECT src.store_id, tgt.store_id
+      FROM staff src JOIN store tgt ON src.store_id = tgt.store_id LIMIT 5`
+        },
+        metrics: {
+          explain: "Version-controlled canonical SQL definitions (including multi-CTE financial logic) guaranteeing identical business rules on every request—fixes live in YAML, not vague prompts.",
+          code: `metrics:
+  - id: customer_balance
+    node_id: customer
+    kind: sql
+    description: >-
+      Outstanding amount owed as of now: sum of rental rates plus overdue day
+      charges from returned rentals minus total payments on or before effective_date.
+    query: >-
+      WITH as_of AS (SELECT NOW()::timestamptz AS effective_date),
+      rental_fees AS (...), late_fees AS (...), payments AS (...)
+      SELECT c.customer_id,
+        COALESCE(rf.amount, 0) + COALESCE(lf.amount, 0) - COALESCE(pay.amount, 0)
+        AS customer_balance
+      FROM customer c LEFT JOIN ...
+    embeddable: false`
+        },
+        attributes: {
+          explain: "Column-level semantics, valid enum conventions, and an embeddable flag marking which prose columns support vector search versus exact SQL filtering.",
+          code: `attributes:
+  - node_id: film
+    attribute: description
+    description: Plot synopsis describing the film's storyline and themes.
+    embeddable: true
+  - node_id: film
+    attribute: rating
+    description: MPAA content rating (G, PG, PG-13, R, NC-17).
+    embeddable: false
+  - node_id: film
+    attribute: rental_rate
+    description: Rental rate; Decimal amount.
+    embeddable: false`
+        }
+      };
+
+      function renderOntology(key) {
+        document.getElementById("ontologyExplain").textContent = ontologyData[key].explain;
+        document.getElementById("ontologyCode").textContent = ontologyData[key].code;
+      }
+      document.querySelectorAll("#ontologyTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#ontologyTabs .tab-btn").forEach((b) => b.classList.remove("active", "amber"));
+          btn.classList.add("active", "amber");
+          renderOntology(btn.dataset.ont);
+        });
+      });
+      renderOntology("nodes");
+
+      /* SQL Review Gate Before/After */
+      const sqlTraps = {
+        not_in: {
+          beforeNote: "Buggy Draft: If the subquery ever emits a NULL inventory_id, NOT IN silently evaluates to UNKNOWN and returns 0 rows without raising any SQL error.",
+          beforeCode: `SELECT COUNT(*) AS available_copies
+FROM inventory i
+WHERE i.store_id = 1
+  AND i.inventory_id NOT IN (
+    SELECT r.inventory_id
+    FROM rental r
+    WHERE r.return_date IS NULL
+  ); -- SILENT NULL TRAP!`,
+          afterNote: "Reviewed SQL: Grounded in inventory_in_stock and audited by the second-pass SQL Review Gate—rewritten as a null-safe anti-join using NOT EXISTS.",
+          afterCode: `SELECT COUNT(*) AS available_copies
+FROM inventory i
+WHERE i.store_id = 1
+  AND NOT EXISTS (
+    SELECT 1
+    FROM rental r
+    WHERE r.inventory_id = i.inventory_id
+      AND r.return_date IS NULL
+  ); -- NULL-SAFE ANTI-JOIN`
+        },
+        balance: {
+          beforeNote: "Buggy Draft: Raw-DDL prompting invents a simplified subtraction, silently omitting per-day overdue late fees and dropping customers with zero payments via INNER JOIN.",
+          beforeCode: `SELECT c.customer_id,
+  SUM(f.rental_rate) - SUM(p.amount) AS balance
+FROM customer c
+JOIN rental r ON r.customer_id = c.customer_id
+JOIN inventory i ON i.inventory_id = r.inventory_id
+JOIN film f ON f.film_id = i.film_id
+JOIN payment p ON p.customer_id = c.customer_id
+GROUP BY c.customer_id; -- DOUBLE-COUNTS & DROPS LATE FEES!`,
+          afterNote: "Reviewed SQL: Adapts the canonical customer_balance multi-CTE metric with LEFT JOIN + COALESCE across rental_fees, late_fees, and payments—zero Cartesian inflation.",
+          afterCode: `WITH as_of AS (SELECT NOW()::timestamptz AS effective_date),
+rental_fees AS (SELECT r.customer_id, COALESCE(SUM(f.rental_rate),0) AS amt FROM ...),
+late_fees   AS (SELECT r.customer_id, COALESCE(SUM(CASE WHEN ... END),0) AS amt FROM ...),
+payments    AS (SELECT p.customer_id, COALESCE(SUM(p.amount),0) AS amt FROM ...)
+SELECT c.customer_id, c.first_name, c.last_name,
+  COALESCE(rf.amt,0) + COALESCE(lf.amt,0) - COALESCE(pay.amt,0) AS customer_balance
+FROM customer c
+LEFT JOIN rental_fees rf ON rf.customer_id = c.customer_id
+LEFT JOIN late_fees lf   ON lf.customer_id = c.customer_id
+LEFT JOIN payments pay   ON pay.customer_id = c.customer_id
+ORDER BY customer_balance DESC, c.customer_id ASC LIMIT 1;`
+        }
+      };
+
+      let activeTrap = "not_in";
+      let trapPhase = "before";
+      const sqlBeforeBtn = document.getElementById("sqlBeforeBtn");
+      const sqlAfterBtn = document.getElementById("sqlAfterBtn");
+
+      function renderSqlTrap() {
+        const t = sqlTraps[activeTrap];
+        const isBefore = trapPhase === "before";
+        sqlBeforeBtn.className = "tab-btn" + (isBefore ? " active rose" : "");
+        sqlAfterBtn.className = "tab-btn" + (!isBefore ? " active emerald" : "");
+        document.getElementById("sqlTrapNote").textContent = isBefore ? t.beforeNote : t.afterNote;
+        document.getElementById("sqlTrapCode").textContent = isBefore ? t.beforeCode : t.afterCode;
+      }
+      document.querySelectorAll("#sqlTrapTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeTrap = btn.dataset.trap;
+          document.querySelectorAll("#sqlTrapTabs .tab-btn").forEach((b) => b.classList.remove("active", "amber"));
+          btn.classList.add("active", "amber");
+          renderSqlTrap();
+        });
+      });
+      sqlBeforeBtn.addEventListener("click", () => { trapPhase = "before"; renderSqlTrap(); });
+      sqlAfterBtn.addEventListener("click", () => { trapPhase = "after"; renderSqlTrap(); });
+      renderSqlTrap();
+
+      /* Live Read-Only SQL Guard (mirrors src/agents/texttosql/tools.py) */
+      const DML_REGEX = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE)\b/i;
+      const guardSqlInput = document.getElementById("guardSqlInput");
+      const guardResult = document.getElementById("guardResult");
+
+      function evaluateSqlGuard() {
+        const stripped = guardSqlInput.value.trim().replace(/;+$/, "");
+        if (!stripped) {
+          guardResult.className = "guard-status blocked";
+          guardResult.textContent = "BLOCKED · Error: query is empty.";
+          return;
+        }
+        const match = stripped.match(DML_REGEX);
+        if (match) {
+          guardResult.className = "guard-status blocked";
+          guardResult.textContent = "BLOCKED · Read-only guard rejected DDL/DML keyword: " + match[0].toUpperCase();
+          return;
+        }
+        const upper = stripped.toUpperCase();
+        if (!upper.startsWith("SELECT") && !upper.startsWith("WITH")) {
+          guardResult.className = "guard-status blocked";
+          guardResult.textContent = "BLOCKED · Error: only SELECT (or WITH ... SELECT) queries are allowed.";
+          return;
+        }
+        guardResult.className = "guard-status ok";
+        guardResult.textContent = "ALLOWED · Valid read-only SELECT/WITH query passed strict execution guard.";
+      }
+      guardSqlInput.addEventListener("input", evaluateSqlGuard);
+      document.querySelectorAll("#guardPresets .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          guardSqlInput.value = btn.dataset.sql;
+          evaluateSqlGuard();
+        });
+      });
+      evaluateSqlGuard();
+
+      /* ===== STEP 4: CITATION VERIFIER MINI-DEMO ===== */
+      const citationCases = {
+        valid: {
+          draft: "FlashAttention reduces HBM memory reads by splitting Q, K, V into SRAM tiles and using online softmax recomputation [Source: 2205.14135]. FlashAttention-2 improves GPU occupancy with sequence-length parallelism [Source: 2307.08691].",
+          ok: true,
+          verdict: "VERIFIED · 2/2 citations strictly match retrieved arXiv IDs (2205.14135, 2307.08691) and pass the grounding judge."
+        },
+        hallucinated: {
+          draft: "FlashAttention reduces HBM reads via SRAM tiling [Source: 2205.14135] and achieves 12x speedup on TPUs [Source: 9999.12345].",
+          ok: false,
+          verdict: "ABSTAINED (abstained_citation) · CitationVerifier flagged fabricated ID [Source: 9999.12345] not present in retrieved sources—replaced with structured abstention."
+        },
+        uncited: {
+          draft: "FlashAttention reduces memory overhead by tiling attention matrices inside fast GPU SRAM without approximating outputs.",
+          ok: false,
+          verdict: "ABSTAINED (abstained_citation) · Zero verifiable [Source: <arxiv_id>] citations found in generated draft—blocked from reaching the user."
+        }
+      };
+
+      function renderCitationCase(key) {
+        const c = citationCases[key];
+        document.getElementById("citationDraftCode").textContent = c.draft;
+        const el = document.getElementById("citationVerdict");
+        el.className = "guard-status " + (c.ok ? "ok" : "blocked");
+        el.textContent = c.verdict;
+      }
+      document.querySelectorAll("#citationDemoTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#citationDemoTabs .tab-btn").forEach((b) => b.classList.remove("active", "emerald", "rose"));
+          btn.classList.add("active", btn.dataset.cit === "valid" ? "emerald" : "rose");
+          renderCitationCase(btn.dataset.cit);
+        });
+      });
+      renderCitationCase("valid");
+
+      /* ===== STEP 4: WALKTHROUGH TRACE PLAYER (A-D) ===== */
+      const walkthroughs = {
+        a: {
+          badge: "Walkthrough A · arXiv Papers (Keyword + Semantic Hybrid RRF)",
+          question: '"How does FlashAttention reduce HBM memory reads during scaled dot-product attention without approximating the attention matrix?"',
+          steps: [
+            {
+              title: "Knowledge Router Classification",
+              summary: "Decisions classifier routes to documents (fusionsearch, plus graphsearch companion when KG is enabled).",
+              payload: '{\n  "classifications": [\n    { "source": "documents", "query": "How does FlashAttention reduce HBM memory reads without approximating attention?" }\n  ]\n}'
+            },
+            {
+              title: "OpenSearch Hybrid Query (BM25 + HNSW kNN → RRF)",
+              summary: "BM25 locks onto exact 'FlashAttention' & 'HBM' tokens (contextualized_text^4); HNSW kNN retrieves IO-aware tiling passages; native RRF (k=60) fuses ranks.",
+              payload: 'search_pipeline: "hybrid-rrf-pipeline" (k=60)\nOver-fetched: size * 2 per leg\nTop RRF candidates: [2205.14135, 2307.08691, 2006.04768, 1706.03762]'
+            },
+            {
+              title: "Jina Cross-Encoder Reranking & Confidence Gate",
+              summary: "Cross-encoder scores (query, chunk_text) jointly—demoting Linformer (approximate) and confirming retrieval_confidence = 0.94 > threshold.",
+              payload: 'After Rerank:\n  #1 arXiv:2205.14135  score=0.96  (IO-aware SRAM tiling)\n  #2 arXiv:2307.08691  score=0.84  (FlashAttention-2 HBM)\n  #3 arXiv:1706.03762  score=0.52  (Scaled dot-product)\n  #4 arXiv:2006.04768  score=0.31  (Filtered out)'
+            },
+            {
+              title: "LLM Grader → Generation → AnswerValidator",
+              summary: "Grader confirms relevance, generator writes cited answer, and AnswerValidator confirms every [Source: arxiv_id] tag against retrieved papers.",
+              payload: 'Final Answer (verified):\nFlashAttention tiles Q, K, V blocks into on-chip SRAM and uses online softmax recomputation during the backward pass, avoiding materializing the N×N matrix in HBM while computing exact attention [Source: 2205.14135].'
+            }
+          ]
+        },
+        b: {
+          badge: "Walkthrough B · arXiv Papers (Dual-Level KG + PathRAG)",
+          question: '"How do low-rank adaptation methods connect to quantization schemes and memory efficiency benchmarks across the indexed papers?"',
+          steps: [
+            {
+              title: "Dual-Level Keyword Extraction",
+              summary: "LLM splits the question into low-level entity keywords and high-level thematic keywords instead of embedding the raw prompt against chunks.",
+              payload: 'low_level_keywords:  ["LoRA", "QLoRA", "NF4", "VRAM"]\nhigh_level_keywords: ["parameter-efficient fine-tuning", "quantization trade-offs", "benchmarks"]'
+            },
+            {
+              title: "Parallel Entity/Relation kNN + Postgres Hydration",
+              summary: "Queries OpenSearch kg-entities and kg-relations, then hydrates merged nodes and edges from PostgreSQL kg_nodes and kg_edges.",
+              payload: 'Hydrated PG Nodes: 6 (LoRA, QLoRA, NF4, Attention, VRAM, MMLU)\nHydrated PG Edges: 6 (weighted, partitioned by ingestion_name)'
+            },
+            {
+              title: "PathRAG Multi-Hop Discovery (≤ 3 Hops)",
+              summary: "PathDiscover runs bounded DFS between seeds, ranks chains via edge-flow weight propagation, and narrates each route into prose.",
+              payload: 'Narrated Path (score=0.87, 3 hops):\nLoRA --[extends_to]--> QLoRA --[uses_format]--> NF4 --[reduces]--> VRAM\nQLoRA --[evaluated_on]--> MMLU (retains 99.3% 16-bit performance)'
+            },
+            {
+              title: "Provenance Chunk Hydration & Citation Check",
+              summary: "Resolves source_chunk_keys from graph hits to pull exact paper chunks from OpenSearch, reranks them, and validates citations.",
+              payload: 'Provenance Chunks Loaded: ["2106.09685:4", "2305.14314:2", "2305.14314:7"]\nResponse Status: answered (citations verified, grounding score=0.95)'
+            }
+          ]
+        },
+        c: {
+          badge: "Walkthrough C · Pagila Database (Ontology + Guarded SQL)",
+          question: '"Which customer has the highest outstanding balance, and how many physical copies are currently available in stock at store 1?"',
+          steps: [
+            {
+              title: "Allowlisted Table Discovery & Ontology Matching",
+              summary: "Exposes only the 15 allowlisted Pagila nodes and matches the canonical customer_balance and inventory_in_stock metrics in pagila-ontology.yaml.",
+              payload: 'Allowlisted tables selected: ["customer", "rental", "inventory", "film", "payment"]\nMatched YAML metrics: ["customer_balance", "inventory_in_stock"]'
+            },
+            {
+              title: "Live DDL & Sample-Row Introspection",
+              summary: "Fetches physical CREATE TABLE DDL and 3 live sample rows per selected table directly from PostgreSQL—no stale YAML snapshots.",
+              payload: 'sql_db_schema("customer, rental, inventory, film, payment")\n→ Verified exact DECIMAL types, nullable return_date, and partitioned payment table.'
+            },
+            {
+              title: "SQL Generation + Second-Pass SQL Review Gate",
+              summary: "Audits the multi-CTE customer_balance query (LEFT JOIN + COALESCE) and enforces null-safe NOT EXISTS for inventory availability.",
+              payload: 'SELECT COUNT(*) AS available_copies\nFROM inventory i\nWHERE i.store_id = 1\n  AND NOT EXISTS (\n    SELECT 1 FROM rental r\n    WHERE r.inventory_id = i.inventory_id\n      AND r.return_date IS NULL\n  );'
+            },
+            {
+              title: "Read-Only Guard Execution & Audited Response",
+              summary: "Passes strict SELECT/WITH read-only check, executes over full PostgreSQL tables, and returns exact figures alongside executed SQL.",
+              payload: 'Read-Only Guard: PASSED\nExact PostgreSQL rows returned (0 retries used of 5-loop budget)\nMetadata attached: executed sql_queries[] for full auditability.'
+            }
+          ]
+        },
+        d: {
+          badge: "Walkthrough D · Hybrid Multi-Source Routed Query",
+          question: '"What is the total payment revenue for store 1, and explain how retrieval-augmented generation papers handle citation grounding?"',
+          steps: [
+            {
+              title: "Hybrid Decomposition in Knowledge Router",
+              summary: "Router detects both structured business analytics and research explanation intent, emitting two targeted sub-queries.",
+              payload: '[\n  { "source": "database",  "query": "What is the total payment revenue for store 1?" },\n  { "source": "documents", "query": "Explain how RAG papers handle citation grounding" }\n]'
+            },
+            {
+              title: "Parallel LangGraph Send Fan-Out (3 Agents)",
+              summary: "Dispatches texttosql, fusionsearch, and graphsearch concurrently so latency equals the slowest branch—not the sum.",
+              payload: 'Parallel branches:\n  • database  → texttosql (payment -> staff -> store canonical edges)\n  • documents → fusionsearch (BM25 + kNN -> RRF + Jina rerank)\n  • graph     → graphsearch (companion dual-level KG + PathRAG)'
+            },
+            {
+              title: "Resilient Companion Filtering",
+              summary: "If graphsearch abstains due to sparse coverage on grounding benchmarks, filter_results_for_synthesis() cleanly drops it without failing.",
+              payload: 'filter_results_for_synthesis(results):\n  • database:  usable (exact revenue + SQL)\n  • documents: usable (verified arXiv citations)\n  • graph:     merged if usable, dropped silently if abstained'
+            },
+            {
+              title: "Unified Deduplicated Synthesis",
+              summary: "Synthesis prompt leads with exact store revenue, integrates cited paper grounding methods, and preserves both SQL audit trail and arXiv IDs.",
+              payload: 'Synthesized Output:\n1. Store 1 Total Payment Revenue: exact PostgreSQL aggregate (with audited SQL).\n2. Citation Grounding in RAG Papers: post-hoc verification, entailment judges, and abstention policies [Source: ...].'
+            }
+          ]
+        }
+      };
+
+      let activeWt = "a";
+      let activeWtStep = 0;
+      let wtTimer = null;
+
+      function stopWtAutoplay() {
+        if (wtTimer) {
+          clearInterval(wtTimer);
+          wtTimer = null;
+          document.getElementById("wtAutoBtn").textContent = "▶ Autoplay";
+        }
+      }
+
+      function renderWalkthrough() {
+        const w = walkthroughs[activeWt];
+        document.getElementById("wtDomainBadge").textContent = w.badge;
+        document.getElementById("wtQuestion").textContent = w.question;
+
+        const list = document.getElementById("wtTraceList");
+        list.innerHTML = w.steps
+          .map((st, idx) => {
+            const cls = idx === activeWtStep ? "current" : idx < activeWtStep ? "done" : "";
+            return (
+              '<div class="trace-step ' + cls + '" data-step-idx="' + idx + '">' +
+              '<div class="trace-idx">' + (idx + 1) + "</div>" +
+              "<div>" +
+              '<div style="font-weight:700; font-size:0.88rem;">' + st.title + "</div>" +
+              '<div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">' + st.summary + "</div>" +
+              "</div>" +
+              "</div>"
+            );
+          })
+          .join("");
+
+        list.querySelectorAll(".trace-step").forEach((el) => {
+          el.addEventListener("click", () => {
+            stopWtAutoplay();
+            activeWtStep = Number(el.dataset.stepIdx);
+            renderWalkthrough();
+          });
+        });
+
+        const cur = w.steps[activeWtStep];
+        document.getElementById("wtInspectBadge").textContent = "Step " + (activeWtStep + 1) + " of " + w.steps.length + " · Live Trace Payload";
+        document.getElementById("wtInspectTitle").textContent = cur.title;
+        document.getElementById("wtInspectSummary").textContent = cur.summary;
+        document.getElementById("wtInspectPayload").textContent = cur.payload;
+
+        document.getElementById("wtPrevBtn").disabled = activeWtStep === 0;
+        document.getElementById("wtNextBtn").disabled = activeWtStep === w.steps.length - 1;
+      }
+
+      document.querySelectorAll("#walkthroughTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          stopWtAutoplay();
+          activeWt = btn.dataset.wt;
+          activeWtStep = 0;
+          document.querySelectorAll("#walkthroughTabs .tab-btn").forEach((b) => b.classList.remove("active", "cyan"));
+          btn.classList.add("active", "cyan");
+          renderWalkthrough();
+        });
+      });
+      document.getElementById("wtPrevBtn").addEventListener("click", () => {
+        stopWtAutoplay();
+        if (activeWtStep > 0) { activeWtStep--; renderWalkthrough(); }
+      });
+      document.getElementById("wtNextBtn").addEventListener("click", () => {
+        stopWtAutoplay();
+        const max = walkthroughs[activeWt].steps.length - 1;
+        if (activeWtStep < max) { activeWtStep++; renderWalkthrough(); }
+      });
+      document.getElementById("wtAutoBtn").addEventListener("click", () => {
+        if (wtTimer) {
+          stopWtAutoplay();
+          return;
+        }
+        const max = walkthroughs[activeWt].steps.length - 1;
+        if (activeWtStep >= max) { activeWtStep = 0; renderWalkthrough(); }
+        document.getElementById("wtAutoBtn").textContent = "⏸ Pause";
+        wtTimer = setInterval(() => {
+          if (activeWtStep < max) {
+            activeWtStep++;
+            renderWalkthrough();
+          } else {
+            stopWtAutoplay();
+          }
+        }, 1800);
+      });
+      renderWalkthrough();
+
+      /* ===== STEP 4: 2-STORE CONSOLIDATION TOGGLE ===== */
+      const infraViews = {
+        pragmatic:
+          '<div class="grid-2">' +
+          '<div class="panel-flat" style="border-color: color-mix(in srgb, var(--cyan) 50%, var(--border));">' +
+          '<span class="badge cyan">Store 1 · OpenSearch</span>' +
+          '<h3 style="margin-top:8px;">Lexical + Dense + KG Vectors</h3>' +
+          '<ul style="margin:6px 0 0; padding-left:18px; font-size:0.85rem; color:var(--text-soft);">' +
+          '<li><code class="inline">arxiv-papers-chunks</code>: BM25 + HNSW kNN + native RRF (<code class="inline">k=60</code>) in one index.</li>' +
+          '<li><code class="inline">kg-entities</code> &amp; <code class="inline">kg-relations</code>: rebuildable KG vector indices without touching chunks.</li>' +
+          '<li>Unified <code class="inline">ingestion_name</code> corpus partitioning.</li>' +
+          "</ul></div>" +
+          '<div class="panel-flat" style="border-color: color-mix(in srgb, var(--amber) 50%, var(--border));">' +
+          '<span class="badge amber">Store 2 · PostgreSQL</span>' +
+          '<h3 style="margin-top:8px;">Table Graph + Operational Truth</h3>' +
+          '<ul style="margin:6px 0 0; padding-left:18px; font-size:0.85rem; color:var(--text-soft);">' +
+          '<li><code class="inline">kg_nodes</code>, <code class="inline">kg_edges</code>, <code class="inline">kg_chunk_extractions</code>: table graph + chunk provenance.</li>' +
+          '<li>Normalized operational tables queried directly via YAML Schema Ontology + live DDL.</li>' +
+          '<li>Native SQL (<code class="inline">WITH</code>, exact <code class="inline">DECIMAL</code> math) with zero ETL sync lag.</li>' +
+          "</ul></div></div>",
+        sprawl:
+          '<div class="grid-4">' +
+          '<div class="panel-flat" style="border-color: color-mix(in srgb, var(--rose) 40%, var(--border));"><span class="badge rose">DB 1 · Search</span><h3 style="margin-top:8px;">Elasticsearch</h3><p style="font-size:0.8rem; color:var(--text-muted); margin:0;">BM25 lexical index synced separately from vectors.</p></div>' +
+          '<div class="panel-flat" style="border-color: color-mix(in srgb, var(--rose) 40%, var(--border));"><span class="badge rose">DB 2 · Vector</span><h3 style="margin-top:8px;">Pinecone / Qdrant</h3><p style="font-size:0.8rem; color:var(--text-muted); margin:0;">Extra ID sync &amp; client-side score fusion.</p></div>' +
+          '<div class="panel-flat" style="border-color: color-mix(in srgb, var(--rose) 40%, var(--border));"><span class="badge rose">DB 3 · Graph</span><h3 style="margin-top:8px;">Neo4j / Memgraph</h3><p style="font-size:0.8rem; color:var(--text-muted); margin:0;">Extra stateful cluster, Cypher &amp; ETL lag.</p></div>' +
+          '<div class="panel-flat" style="border-color: color-mix(in srgb, var(--rose) 40%, var(--border));"><span class="badge rose">DB 4 · Relational</span><h3 style="margin-top:8px;">PostgreSQL + BI</h3><p style="font-size:0.8rem; color:var(--text-muted); margin:0;">Separate semantic layer to duplicate &amp; govern.</p></div>' +
+          "</div>"
+      };
+
+      function renderInfra(key) {
+        document.getElementById("infraView").innerHTML = infraViews[key];
+      }
+      document.querySelectorAll("#infraTabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#infraTabs .tab-btn").forEach((b) => b.classList.remove("active", "emerald", "rose"));
+          btn.classList.add("active", btn.dataset.infra === "pragmatic" ? "emerald" : "rose");
+          renderInfra(btn.dataset.infra);
+        });
+      });
+      renderInfra("pragmatic");
+
+      populateSlideSelect();
+      showSlide(0);
+      updateScrollProgress();
+    })();
+  </script>
+</body>
+</html>

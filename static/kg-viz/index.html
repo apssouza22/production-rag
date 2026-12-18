@@ -27,6 +27,7 @@
 </head>
 <body>
   <h1>Knowledge graph</h1>
+  <p class="hint" style="margin-bottom:10px">Interactive guide to <a href="/docs-assets/knowledge-graph-explainer.html" style="color:#58a6ff">docs/knowledge-graph.md</a> (index + query flow, token budget).</p>
   <div class="row">
     <label>API base</label>
     <input type="text" id="baseUrl" value="" placeholder="e.g. http://localhost:8000" style="min-width: 220px;" />
@@ -128,18 +129,39 @@
             });
             var visData = { nodes: new vis.DataSet(visNodes), edges: new vis.DataSet(visEdges) };
             var options = {
+              nodes: {
+                font: { color: "#f0f6fc", size: 14, strokeWidth: 4, strokeColor: "#0d1117" },
+                margin: 10,
+                shape: "dot",
+                size: 18,
+              },
               edges: {
-                font: { size: 0 }
+                font: { color: "#e6edf3", size: 11, strokeWidth: 3, strokeColor: "#0d1117", background: "#21262d" },
+                smooth: { type: "dynamic", roundness: 0.35 },
+                width: 1.5,
               },
               physics: {
                 enabled: true,
-                solver: "forceAtlas2Based",
-                forceAtlas2Based: { gravitationalConstant: -50, springLength: 120, damping: 0.4 }
+                stabilization: { iterations: 200, fit: true },
+                barnesHut: {
+                  gravitationalConstant: -8000,
+                  centralGravity: 0.12,
+                  springLength: 200,
+                  springConstant: 0.03,
+                  damping: 0.45,
+                  avoidOverlap: 0.8,
+                },
               },
-              interaction: { hover: true, tooltipDelay: 100 }
+              interaction: { hover: true, tooltipDelay: 100, dragNodes: true, dragView: true, zoomView: true },
             };
             if (network) network.destroy();
             network = new vis.Network(netEl, visData, options);
+            network.once("stabilizationIterationsDone", function () {
+              network.setOptions({ physics: false });
+            });
+            network.once("stabilized", function () {
+              network.setOptions({ physics: false });
+            });
             metaEl.textContent =
               "Ingestion: " + data.ingestion_name +
               " — nodes: " + data.nodes.length + (data.truncated_nodes ? " (truncated)" : "") +

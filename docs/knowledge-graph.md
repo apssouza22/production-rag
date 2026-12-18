@@ -766,6 +766,7 @@ To **inspect what is already in Postgres** (`kg_nodes`, `kg_edges`), use the exp
 
 - **`GET /api/v1/kg/graph`** (`src/api/kg_visualization.py`) — returns a **bounded** subgraph as JSON (`nodes`, `edges`, `ingestion_name`, truncation flags). Query params: optional `ingestion_name` (defaults via `resolve_kg_ingestion_name`), optional `document_id` (keeps only nodes whose `document_ids` array contains that id; `arxiv_id` query param still accepted as alias), `max_nodes` (default 300, cap 500), `max_edges` (default 1000, cap 5000). Does **not** require `KG__ENABLED`; it only reads the table graph.
 - **`GET /kg-viz/`** — when the API is running, open [`http://localhost:8000/kg-viz/`](http://localhost:8000/kg-viz/) for a **vis-network** view that calls the export endpoint (set API base if you open the file from another origin). Large corpora: lower `max_nodes` / `max_edges` if the browser feels sluggish.
+- **Interactive guide** — [`docs/knowledge-graph-explainer.html`](knowledge-graph-explainer.html) (also [`http://localhost:8000/docs-assets/knowledge-graph-explainer.html`](http://localhost:8000/docs-assets/knowledge-graph-explainer.html) when the API is running): walkthrough of indexing, dual-level query, token budget, and optional PathRAG aligned with this article.
 
 The **fusionsearch agent** still uses hybrid `search_unified()` via its retriever tool—it does **not** call `dual_search` yet. The KG path is for experiments, eval ingestion, and debug API inspection until product wiring decides how to fuse graph context with graded chunk retrieval.
 

@@ -141,6 +141,10 @@ _KG_VIZ_DIR = Path(__file__).resolve().parent.parent / "static" / "kg-viz"
 if _KG_VIZ_DIR.is_dir():
     app.mount("/kg-viz", StaticFiles(directory=str(_KG_VIZ_DIR), html=True), name="kg_viz")
 
+_DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
+if _DOCS_DIR.is_dir():
+    app.mount("/docs-assets", StaticFiles(directory=str(_DOCS_DIR), html=True), name="docs_assets")
+
 
 if __name__ == "__main__":
     # Import string is required for reload — uvicorn re-imports the module in a child process.

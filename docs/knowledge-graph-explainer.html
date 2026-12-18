@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dual-level knowledge graph — interactive guide (docs/knowledge-graph.md)</title>
+  <script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --orange: #f0883e;
+      --purple: #a371f7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+    header {
+      padding: 14px 18px; border-bottom: 1px solid var(--border); background: var(--panel);
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    header p { margin: 4px 0 0; font-size: 0.82rem; color: var(--muted); max-width: 70ch; }
+    nav.tabs {
+      display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--border);
+      background: #010409; position: sticky; top: 0; z-index: 10;
+    }
+    nav.tabs button {
+      background: transparent; border: 1px solid transparent; color: var(--muted);
+      padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 0.78rem;
+    }
+    nav.tabs button.active { color: var(--accent); border-color: var(--border); background: var(--panel); }
+    main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+    .pane { display: none; }
+    .pane.active { display: block; }
+    h2 { font-size: 1rem; margin: 0 0 10px; }
+    h3 { font-size: 0.88rem; color: var(--muted); margin: 14px 0 8px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 800px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 0.85rem;
+    }
+    .mono { font-family: ui-monospace, monospace; font-size: 0.75rem; white-space: pre-wrap; }
+    .flow {
+      font-family: ui-monospace, monospace; font-size: 0.72rem; line-height: 1.4;
+      padding: 10px; background: #010409; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .lane { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .box {
+      padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); font-size: 0.78rem;
+      min-width: 100px; text-align: center; transition: box-shadow 0.2s, border-color 0.2s;
+    }
+    .box.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .box.done { border-color: var(--green); }
+    .arrow { align-self: center; color: var(--muted); }
+    label { font-size: 0.8rem; }
+    input[type="range"], select, textarea, input[type="text"] {
+      width: 100%; background: var(--panel); border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; padding: 8px; font-size: 0.85rem;
+    }
+    textarea { min-height: 72px; resize: vertical; font-family: inherit; }
+    button.action {
+      background: #238636; border: none; color: #fff; padding: 8px 14px;
+      border-radius: 6px; cursor: pointer; font-weight: 600; margin-top: 8px;
+    }
+    button.action:hover { background: #2ea043; }
+    button.ghost {
+      background: var(--panel); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;
+    }
+    .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 700px) { .compare { grid-template-columns: 1fr; } }
+    .compare .card.highlight { outline: 1px solid var(--accent); }
+    table.cfg { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+    table.cfg th, table.cfg td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+    table.cfg th { color: var(--muted); font-weight: 500; }
+    #miniGraph, #queryGraph, #indexGraph, #pathGraphMini {
+      height: 340px; min-height: 340px; border: 1px solid var(--border); border-radius: 8px; background: #161b22;
+    }
+    #pathGraphMini { height: 300px; min-height: 300px; }
+    .graph-hint { font-size: 0.75rem; color: var(--muted); margin: 4px 0 8px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; border: 1px solid var(--border); }
+    .pill.hl { border-color: var(--purple); color: #d2a8ff; }
+    .pill.ll { border-color: var(--orange); color: #ffdfb5; }
+    .token-bar { height: 10px; display: flex; border-radius: 4px; overflow: hidden; margin: 8px 0; }
+    .token-bar span { height: 100%; }
+    .links a { color: var(--accent); font-size: 0.85rem; }
+    .state-btn { margin: 4px 4px 4px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Dual-level knowledge graph</h1>
+      <p>Interactive companion to <strong>docs/knowledge-graph.md</strong> — LightRAG-style indexing in Postgres + OpenSearch, dual-keyword query retrieval, optional PathRAG. Default: <code>KG__ENABLED=false</code>.</p>
+    </div>
+    <div class="links">
+      <a href="/kg-viz/">Live graph (API)</a> ·
+      <a href="knowledge-graph.md">Markdown source</a>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabNav"></nav>
+
+  <main>
+    <section class="pane active" data-pane="overview">
+      <h2>§1 Problem vs hybrid search</h2>
+      <div class="compare">
+        <div class="card" id="cardHybrid">
+          <h3>Hybrid chunk search (default)</h3>
+          <div class="flow">Query → embed full query → BM25 + kNN on chunks → RRF → rerank → ranked passages</div>
+          <p><strong>Strong when</strong> the answer is in one passage with lexical/semantic overlap.</p>
+        </div>
+        <div class="card" id="cardKg">
+          <h3>Dual-level KG (optional)</h3>
+          <div class="flow">Query → dual keywords → entity kNN + relation kNN → Postgres hydrate → chunk keys → hybrid index lookup → context</div>
+          <p><strong>Strong when</strong> the question is thematic or about relationships spread across chunks.</p>
+        </div>
+      </div>
+      <div class="lane" style="margin-top:16px">
+        <label><input type="radio" name="mode" value="hybrid" checked /> Highlight hybrid</label>
+        <label style="margin-left:12px"><input type="radio" name="mode" value="kg" /> Highlight KG</label>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="architecture">
+      <h2>§2 Architecture — storage layout</h2>
+      <p class="mono" style="color:var(--muted);margin-top:0">Provenance glue: every node/edge stores <code>source_chunk_keys</code> like <code>1706.03762:3</code>.</p>
+      <p class="graph-hint">Drag nodes to rearrange · scroll or pinch to zoom · edge keywords shown on links</p>
+      <div id="miniGraph"></div>
+      <div class="grid-2" style="margin-top:12px">
+        <div class="card">
+          <h3>PostgreSQL (table graph)</h3>
+          <ul style="margin:0;padding-left:1.2rem;font-size:0.82rem">
+            <li><code>kg_nodes</code> — merged entities (slug <code>entity_id</code>)</li>
+            <li><code>kg_edges</code> — directed relations + weight + keywords</li>
+            <li><code>kg_chunk_extractions</code> — per-chunk done/failed idempotency</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>OpenSearch</h3>
+          <ul style="margin:0;padding-left:1.2rem;font-size:0.82rem">
+            <li><code>{index}-kg-entities</code> — 1024-d entity embeddings</li>
+            <li><code>{index}-kg-relations</code> — relation embeddings</li>
+            <li><code>arxiv-papers-chunks</code> — evidence text (shared with hybrid)</li>
+          </ul>
+        </div>
+      </div>
+      <p style="font-size:0.8rem;color:var(--muted)">Click storage nodes in the diagram to see example JSON from the doc.</p>
+      <pre class="mono card" id="storageDetail">Select a node in the diagram.</pre>
+    </section>
+
+    <section class="pane" data-pane="indexing">
+      <h2>§4 Index-time pipeline</h2>
+      <p style="font-size:0.85rem;color:var(--muted)"><code>KgIndexingService.index_document_ids()</code> — requires hybrid chunks first; does not parse PDFs.</p>
+      <div class="lane" id="indexLanes">
+        <div class="box" data-step="os">Hybrid chunks</div><span class="arrow">→</span>
+        <div class="box" data-step="llm">LLM extract</div><span class="arrow">→</span>
+        <div class="box" data-step="pg">Upsert PG</div><span class="arrow">→</span>
+        <div class="box" data-step="jina">Jina embed</div><span class="arrow">→</span>
+        <div class="box" data-step="vec">OS kg-entities / relations</div>
+      </div>
+      <button type="button" class="action" id="playIndex">Animate one chunk</button>
+      <button type="button" class="ghost state-btn" id="resetIndex">Reset</button>
+      <div class="grid-2" style="margin-top:12px">
+        <div class="card">
+          <h3>§4.2 Example extraction (one chunk)</h3>
+          <pre class="mono">{
+  "entities": [
+    { "entity_name": "Transformer", "entity_type": "MODEL", ... },
+    { "entity_name": "BLEU", "entity_type": "METRIC", ... }
+  ],
+  "relations": [
+    { "source_entity": "Transformer", "target_entity": "BLEU",
+      "keywords": "machine translation, benchmark", "weight": 1.0 }
+  ]
+}</pre>
+        </div>
+        <div class="card">
+          <h3>§3 Idempotency (per chunk_key)</h3>
+          <div class="lane">
+            <button class="ghost state-btn" data-chunk-state="pending">pending</button>
+            <button class="ghost state-btn" data-chunk-state="done">done (skip)</button>
+            <button class="ghost state-btn" data-chunk-state="failed">failed (retry)</button>
+            <button class="ghost state-btn" data-chunk-state="replace">replace=true</button>
+          </div>
+          <pre class="mono" id="chunkStateText">pending → extract OK → done
+Re-run CLI: done stays done (skip)
+replace=true: deletes graph slice for document, re-extract</pre>
+        </div>
+      </div>
+      <p class="graph-hint">Drag nodes to rearrange · scroll to zoom</p>
+      <div id="indexGraph"></div>
+      <p style="font-size:0.8rem;color:var(--muted)">§5 Merge: two chunks mentioning the same entity → one <code>entity_id</code>, merged descriptions & chunk keys.</p>
+    </section>
+
+    <section class="pane" data-pane="query">
+      <h2>§6 Query-time dual-level retrieval</h2>
+      <label>Example query (from doc §6.2)</label>
+      <textarea id="queryInput">How does scaled dot-product attention relate to training efficiency in the Transformer?</textarea>
+      <div class="grid-2" style="margin-top:8px">
+        <label><input type="checkbox" id="pathEnabled" /> KG__PATH_RETRIEVAL_ENABLED (PathRAG)</label>
+        <label><input type="checkbox" id="rerankEnabled" checked /> KG__CHUNK_RERANK_ENABLED</label>
+      </div>
+      <button type="button" class="action" id="runQuery">Simulate retrieve()</button>
+      <div class="lane" id="querySteps" style="margin-top:12px"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Dual keywords</h3>
+          <div id="kwOut"></div>
+        </div>
+        <div class="card">
+          <h3>§6.2 Fallback rules</h3>
+          <pre class="mono" id="fallbackOut">Run simulation…</pre>
+        </div>
+      </div>
+      <p class="graph-hint">Orange border = entity seeds from kNN · green links = PathRAG path (when enabled)</p>
+      <div id="queryGraph"></div>
+      <div class="card" style="margin-top:12px">
+        <h3>Chunk key collector order</h3>
+        <p style="font-size:0.82rem;margin:0">Entity <code>source_chunk_keys</code> registered first, then relation keys (relation keys get +1000 sort bias). PathRAG does <strong>not</strong> add chunk keys — only context narratives.</p>
+        <pre class="mono" id="chunkKeysOut"></pre>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="context">
+      <h2>§6.7 Context formatting & token budget</h2>
+      <div class="grid-2">
+        <p style="font-size:0.85rem;margin:0">Sliders approximate <code>format_kg_context</code> (len÷4 tokens). Remaining budget fills evidence chunks in order.</p>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label>max_entity_tokens <span id="vEnt">4000</span></label>
+          <input type="range" id="maxEnt" min="500" max="6000" step="100" value="4000" />
+        </div>
+        <div>
+          <label>max_relation_tokens <span id="vRel">4000</span></label>
+          <input type="range" id="maxRel" min="500" max="6000" step="100" value="4000" />
+        </div>
+        <div>
+          <label>max_path_tokens <span id="vPath">4000</span></label>
+          <input type="range" id="maxPath" min="0" max="6000" step="100" value="4000" />
+        </div>
+        <div>
+          <label>max_total_tokens <span id="vTotal">12000</span></label>
+          <input type="range" id="maxTotal" min="2000" max="20000" step="500" value="12000" />
+        </div>
+      </div>
+      <div class="card" style="margin: 12px 0">
+        <label><input type="checkbox" id="pathragSim" checked /> Include PathRAG block in preview (<code>--- Relations (KG paths) ---</code>)</label>
+        <p id="pathPreviewStatus" style="font-size:0.8rem;color:var(--muted);margin:8px 0 0"></p>
+        <p style="font-size:0.78rem;color:var(--muted);margin:6px 0 0">Mirrors <code>KG__PATH_RETRIEVAL_ENABLED</code>. Run <strong>§6 Query</strong> with PathRAG checked to use simulated paths; otherwise a doc example path is shown.</p>
+      </div>
+      <p style="font-size:0.78rem;color:var(--muted);margin:0 0 6px">Token bar: <span style="color:#58a6ff">entities</span> · <span style="color:#a371f7">relations</span> · <span style="color:#f0883e">paths</span> · <span style="color:#3fb950">chunks</span></p>
+      <div class="token-bar" id="tokenBar"></div>
+      <pre class="mono card" id="formattedPreview"></pre>
+    </section>
+
+    <section class="pane" data-pane="pathrag">
+      <h2>§6.8 PathRAG (optional layer)</h2>
+      <p style="font-size:0.85rem">Augments <strong>entity seeds</strong> with 1–3 hop path narratives. Relation kNN unchanged. Implementation: <code>PathDiscover</code> in <code>path_retrieval.py</code>.</p>
+      <div class="flow">seeds from entity kNN → incident edges (capped) → undirected topology → DFS paths → edge-flow rank → KgPathHit narrative → ### Relations (KG paths) ###</div>
+      <div id="pathGraphMini" style="margin-top:12px"></div>
+      <pre class="mono card" id="pathNarrative">Enable PathRAG in Query tab and re-run, or use seeds transformer ↔ scaled_dot_product_attention.</pre>
+    </section>
+
+    <section class="pane" data-pane="wiring">
+      <h2>§8 Wiring today vs not wired</h2>
+      <div class="flow" style="margin-bottom:12px">
+Wired:  POST /api/v1/kg-retrieval/debug  →  DualLevelKGRetrievalService
+        SearchService.dual_search()      →  same
+        make kg-index / evals KgGraphIngestor
+
+Not:    fusionsearch retriever           →  HybridRrfSearch.search_unified (no dual_search yet)
+        graphsearch agent                →  KG tool uses dual_search + paths in formatted_context
+      </div>
+      <div class="card">
+        <h3>Debug API</h3>
+        <pre class="mono">curl -s -X POST http://localhost:8000/api/v1/kg-retrieval/debug \
+  -H 'Content-Type: application/json' \
+  -d '{"query": "What is multi-head attention in the Transformer?", "top_k_entities": 5, "top_k_relations": 5}'</pre>
+        <p style="font-size:0.82rem"><a href="/kg-viz/">GET /kg-viz/</a> — vis-network over <code>GET /api/v1/kg/graph</code> (read-only Postgres export).</p>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="config">
+      <h2>§9 Configuration (KG__*)</h2>
+      <input type="text" id="cfgFilter" placeholder="Filter variables…" />
+      <div class="card" style="margin-top:8px;max-height:420px;overflow:auto">
+        <table class="cfg" id="cfgTable"></table>
+      </div>
+    </section>
+
+    <section class="pane" data-pane="compare">
+      <h2>§13 Mental model vs hybrid</h2>
+      <table class="cfg">
+        <thead><tr><th></th><th>Hybrid</th><th>Dual-level KG</th></tr></thead>
+        <tbody>
+          <tr><td>Query embedding</td><td>Full query → chunks</td><td>Keyword subsets → entity/relation indices</td></tr>
+          <tr><td>Lexical</td><td>BM25 + RRF</td><td>None on graph kNN</td></tr>
+          <tr><td>Evidence precision</td><td>Rerank on hybrid pool</td><td>Rerank on provenance chunks only</td></tr>
+          <tr><td>Structure</td><td>Flat chunks</td><td>Entities + edges + chunks (+ optional paths)</td></tr>
+          <tr><td>Default</td><td>On</td><td>Off</td></tr>
+        </tbody>
+      </table>
+      <h3>§12 Limitations (skim)</h3>
+      <ul style="font-size:0.85rem">
+        <li>Agentic fusionsearch does not call <code>dual_search</code> yet.</li>
+        <li>Index cost: one LLM extract per chunk + Jina embeds per paper batch.</li>
+        <li>Evals kg/pathrag modes score <strong>chunk text only</strong> in <code>_generate_response</code> — paths metadata only unless you change the eval builder.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const TABS = [
+      { id: "overview", label: "§1 Problem" },
+      { id: "architecture", label: "§2 Storage" },
+      { id: "indexing", label: "§4 Index" },
+      { id: "query", label: "§6 Query" },
+      { id: "context", label: "§6.7 Context" },
+      { id: "pathrag", label: "§6.8 PathRAG" },
+      { id: "wiring", label: "§8 API" },
+      { id: "config", label: "§9 Config" },
+      { id: "compare", label: "§13 vs hybrid" },
+    ];
+
+    const CONFIG_ROWS = [
+      ["KG__ENABLED", "false", "Master switch"],
+      ["KG__INGESTION_NAME", '""', "Partition; empty → OPENSEARCH__INGESTION_NAME"],
+      ["KG__TOP_K_ENTITIES", "10", "Entity kNN width"],
+      ["KG__TOP_K_RELATIONS", "10", "Relation kNN width"],
+      ["KG__MAX_ENTITY_TOKENS", "4000", "Entity block budget"],
+      ["KG__MAX_RELATION_TOKENS", "4000", "Relation block budget"],
+      ["KG__MAX_TOTAL_TOKENS", "12000", "Total including chunks"],
+      ["KG__CHUNK_RERANK_ENABLED", "true", "Cross-encoder on evidence chunks"],
+      ["KG__PATH_RETRIEVAL_ENABLED", "false", "PathRAG paths block"],
+      ["KG__PATH_MAX_HOPS", "3", "Max hops between seeds"],
+      ["KG__PATH_MAX_PATHS", "15", "Cap path narratives"],
+      ["KG__PATH_SUBGRAPH_MAX_EDGES", "500", "Incident edge load cap"],
+      ["KG__MAX_CONCURRENT_EXTRACTIONS", "3", "Index-time LLM parallelism"],
+    ];
+
+    // Toy corpus aligned with doc examples (1706.03762 Transformer)
+    const TOY = {
+      nodes: [
+        { id: "transformer", label: "Transformer", type: "MODEL" },
+        { id: "multi_head_attention", label: "Multi-Head\nAttention", type: "METHOD" },
+        { id: "scaled_dot_product_attention", label: "Scaled Dot-Product", type: "METHOD" },
+        { id: "bleu", label: "BLEU", type: "METRIC" },
+      ],
+      edges: [
+        { from: "transformer", to: "multi_head_attention", keywords: "architecture, component", weight: 1 },
+        { from: "multi_head_attention", to: "scaled_dot_product_attention", keywords: "built from", weight: 0.9 },
+        { from: "transformer", to: "bleu", keywords: "machine translation, benchmark", weight: 1 },
+      ],
+      chunks: {
+        "1706.03762:3": "Instead of performing a single attention function… linearly project queries, keys and values h times…",
+        "1706.03762:4": "Multi-head attention allows the model to jointly attend to information from different representation subspaces.",
+        "1706.03762:1": "The Transformer is the first transduction model relying entirely on attention…",
+      },
+      entityChunkKeys: {
+        transformer: ["1706.03762:1", "1706.03762:3"],
+        multi_head_attention: ["1706.03762:3", "1706.03762:4"],
+        scaled_dot_product_attention: ["1706.03762:3"],
+        bleu: [],
+      },
+    };
+
+    /** Fixed coordinates keep toy graphs readable; physics stays off so drag works. */
+    const TOY_LAYOUT = {
+      index: {
+        transformer: { x: 0, y: -120 },
+        multi_head_attention: { x: -240, y: 60 },
+        scaled_dot_product_attention: { x: -240, y: 200 },
+        bleu: { x: 260, y: 60 },
+      },
+      path: {
+        transformer: { x: -320, y: 0 },
+        multi_head_attention: { x: 0, y: 0 },
+        scaled_dot_product_attention: { x: 320, y: 0 },
+        bleu: { x: 0, y: 160 },
+      },
+    };
+
+    const DEMO_PATH = {
+      hops: 2,
+      narrative: "The entity Transformer is a MODEL with the description (…) through edge (architecture, component) to connect to Transformer and Multi-Head Attention … through edge (built from) … Scaled Dot-Product Attention is a METHOD with the description (…)",
+    };
+
+    const DOC_KEYWORDS = {
+      default: {
+        high_level_keywords: ["attention mechanism", "training efficiency", "neural architecture"],
+        low_level_keywords: ["scaled dot-product attention", "Transformer", "multi-head attention"],
+      },
+      short: { high_level_keywords: [], low_level_keywords: ["BLEU"] },
+      abort: { high_level_keywords: [], low_level_keywords: [] },
+    };
+
+    let querySimState = { entities: [], relations: [], paths: [], chunkKeys: [] };
+    let networks = {};
+
+    function initTabs() {
+      const nav = document.getElementById("tabNav");
+      TABS.forEach((t, i) => {
+        const b = document.createElement("button");
+        b.textContent = t.label;
+        b.dataset.tab = t.id;
+        if (i === 0) b.classList.add("active");
+        b.addEventListener("click", () => switchTab(t.id));
+        nav.appendChild(b);
+      });
+    }
+
+    function switchTab(id) {
+      document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.dataset.pane === id));
+      document.querySelectorAll("#tabNav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === id));
+      if (id === "architecture") renderArchGraph();
+      if (id === "indexing") renderIndexGraph();
+      if (id === "pathrag") renderPathMini();
+    }
+
+    document.querySelectorAll('input[name="mode"]').forEach((r) => {
+      r.addEventListener("change", () => {
+        document.getElementById("cardHybrid").classList.toggle("highlight", r.value === "hybrid" && r.checked);
+        document.getElementById("cardKg").classList.toggle("highlight", r.value === "kg" && r.checked);
+      });
+    });
+    document.querySelector('input[name="mode"][value="hybrid"]').dispatchEvent(new Event("change"));
+
+    /** Shared vis-network styling — light labels on distinct fills, edge labels on dark halos. */
+    const VIS = {
+      nodeFont() {
+        return {
+          color: "#f0f6fc",
+          size: 14,
+          face: "system-ui, sans-serif",
+          strokeWidth: 5,
+          strokeColor: "#010409",
+          multi: true,
+        };
+      },
+      edgeFont() {
+        return {
+          color: "#f0f6fc",
+          size: 12,
+          strokeWidth: 4,
+          strokeColor: "#010409",
+          background: "#21262d",
+          align: "middle",
+        };
+      },
+      typePalette(type) {
+        const map = {
+          MODEL: { bg: "#1a4470", border: "#79c0ff" },
+          METHOD: { bg: "#1f4d2a", border: "#7ee787" },
+          METRIC: { bg: "#4a2d6b", border: "#d2a8ff" },
+          CONCEPT: { bg: "#5c4a1a", border: "#f0c14b" },
+          COMPONENT: { bg: "#1a4a4a", border: "#56d4dd" },
+        };
+        return map[type] || { bg: "#3d444d", border: "#c9d1d9" };
+      },
+      boxNode(id, label, variant) {
+        const palettes = {
+          pg: { bg: "#3d444d", border: "#c9d1d9" },
+          os: { bg: "#1a4470", border: "#79c0ff" },
+          chunk: { bg: "#4a2d6b", border: "#d2a8ff" },
+          entity: { bg: "#5c4a1a", border: "#f0c14b" },
+        };
+        const p = palettes[variant] || palettes.pg;
+        return {
+          id,
+          label,
+          shape: "box",
+          margin: 12,
+          widthConstraint: { minimum: 110, maximum: 220 },
+          font: this.nodeFont(),
+          color: {
+            background: p.bg,
+            border: p.border,
+            highlight: { background: "#484f58", border: "#58a6ff" },
+          },
+        };
+      },
+      entityNode(n, { seed = false, onPath = false, position = null } = {}) {
+        let p = this.typePalette(n.type);
+        if (seed) p = { bg: "#6b4423", border: "#ffb86c" };
+        else if (onPath) p = { bg: "#1a5c32", border: "#56d364" };
+        const node = {
+          id: n.id,
+          label: n.label.replace("\n", " "),
+          shape: "box",
+          margin: 14,
+          widthConstraint: { minimum: 120, maximum: 220 },
+          borderWidth: seed ? 3 : 2,
+          font: this.nodeFont(),
+          color: {
+            background: p.bg,
+            border: p.border,
+            highlight: { background: p.bg, border: "#ffffff" },
+          },
+        };
+        if (position) {
+          node.x = position.x;
+          node.y = position.y;
+          node.physics = false;
+        }
+        return node;
+      },
+      toyEdge(e, i, onPath, flow = "free") {
+        const smooth =
+          flow === "horizontal"
+            ? { type: "cubicBezier", forceDirection: "horizontal", roundness: 0.45 }
+            : flow === "vertical"
+              ? { type: "cubicBezier", forceDirection: "vertical", roundness: 0.45 }
+              : { type: "curvedCW", roundness: 0.25 };
+        return {
+          id: i,
+          from: e.from,
+          to: e.to,
+          label: e.keywords,
+          arrows: { to: { enabled: true, scaleFactor: 0.85 } },
+          width: onPath ? 3 : 2,
+          font: this.edgeFont(),
+          color: {
+            color: onPath ? "#56d364" : "#b1bac4",
+            highlight: "#79c0ff",
+          },
+          smooth,
+        };
+      },
+      interaction() {
+        return {
+          hover: true,
+          zoomView: true,
+          dragView: true,
+          dragNodes: true,
+          multiselect: false,
+          keyboard: { enabled: false },
+        };
+      },
+      options(extra = {}) {
+        const { nodes: extraNodes, edges: extraEdges, interaction: extraInteraction, ...rest } = extra;
+        return {
+          ...rest,
+          nodes: { font: this.nodeFont(), shape: "box", ...extraNodes },
+          edges: {
+            font: this.edgeFont(),
+            color: { color: "#b1bac4", highlight: "#79c0ff" },
+            chosen: false,
+            ...extraEdges,
+          },
+          interaction: { ...this.interaction(), ...extraInteraction },
+        };
+      },
+      hierarchical(direction) {
+        const lr = direction === "LR";
+        return {
+          physics: { enabled: false },
+          layout: {
+            hierarchical: {
+              enabled: true,
+              direction,
+              sortMethod: "directed",
+              levelSeparation: lr ? 300 : 220,
+              nodeSpacing: lr ? 260 : 220,
+              treeSpacing: 280,
+              blockShifting: true,
+              edgeMinimization: true,
+              parentCentralization: true,
+            },
+          },
+          edges: {
+            smooth: {
+              type: "cubicBezier",
+              forceDirection: lr ? "horizontal" : "vertical",
+              roundness: 0.4,
+            },
+          },
+        };
+      },
+      mount(container, nodes, edges, optionPatch) {
+        const net = new vis.Network(container, { nodes, edges }, this.options(optionPatch));
+        requestAnimationFrame(() => {
+          net.fit({ animation: { duration: 280, easingFunction: "easeInOutQuad" } });
+        });
+        return net;
+      },
+    };
+
+    const STORAGE_NODES = {
+      pg_nodes: 'Example kg_nodes row:\n{\n  "entity_id": "multi_head_attention",\n  "entity_name": "Multi-Head Attention",\n  "source_chunk_keys": ["1706.03762:3", "1706.03762:4"]\n}',
+      pg_edges: 'Example kg_edges row:\n{\n  "source_entity_id": "multi_head_attention",\n  "target_entity_id": "transformer",\n  "keywords": "architecture component",\n  "weight": 1.0\n}',
+      os_ent: 'OpenSearch entity doc _id=multi_head_attention:\n{ "embedding": [1024 floats], "ingestion_name": "local-dev" }',
+      os_rel: 'OpenSearch relation doc _id=scaled_dot_product_attention->multi_head_attention',
+      chunks: 'Hybrid chunk: chunk_key 1706.03762:3 — full chunk_text in arxiv-papers-chunks',
+    };
+
+    function renderArchGraph() {
+      const el = document.getElementById("miniGraph");
+      const nodes = new vis.DataSet([
+        VIS.boxNode("pg_nodes", "kg_nodes\n(Postgres)", "pg"),
+        VIS.boxNode("pg_edges", "kg_edges\n(Postgres)", "pg"),
+        VIS.boxNode("os_ent", "kg-entities\n(OpenSearch)", "os"),
+        VIS.boxNode("os_rel", "kg-relations\n(OpenSearch)", "os"),
+        VIS.boxNode("chunks", "arxiv-papers-chunks", "chunk"),
+        VIS.boxNode("e1", "multi_head_attention", "entity"),
+      ]);
+      const edgeStyle = (label) => ({
+        label: label || undefined,
+        font: VIS.edgeFont(),
+        width: 2,
+        color: { color: "#b1bac4" },
+        smooth: { type: "cubicBezier", forceDirection: "vertical", roundness: 0.35 },
+      });
+      const edges = new vis.DataSet([
+        { from: "pg_nodes", to: "e1", dashes: true, ...edgeStyle() },
+        { from: "pg_edges", to: "e1", dashes: true, ...edgeStyle() },
+        { from: "e1", to: "os_ent", ...edgeStyle() },
+        { from: "pg_edges", to: "os_rel", ...edgeStyle() },
+        { from: "pg_nodes", to: "chunks", ...edgeStyle("source_chunk_keys") },
+      ]);
+      if (networks.arch) networks.arch.destroy();
+      networks.arch = VIS.mount(el, nodes, edges, VIS.hierarchical("UD"));
+      networks.arch.on("click", (p) => {
+        if (p.nodes.length && STORAGE_NODES[p.nodes[0]])
+          document.getElementById("storageDetail").textContent = STORAGE_NODES[p.nodes[0]];
+      });
+    }
+
+    function renderIndexGraph() {
+      const el = document.getElementById("indexGraph");
+      const layout = TOY_LAYOUT.index;
+      const nodes = new vis.DataSet(
+        TOY.nodes.map((n) => VIS.entityNode(n, { position: layout[n.id] }))
+      );
+      const edges = new vis.DataSet(TOY.edges.map((e, i) => VIS.toyEdge(e, i, false, "free")));
+      if (networks.index) networks.index.destroy();
+      networks.index = VIS.mount(el, nodes, edges, { physics: { enabled: false } });
+    }
+
+    const INDEX_STEPS = ["os", "llm", "pg", "jina", "vec"];
+    let indexTimer = null;
+
+    document.getElementById("playIndex").addEventListener("click", () => {
+      clearInterval(indexTimer);
+      document.querySelectorAll("#indexLanes .box").forEach((b) => b.classList.remove("on", "done"));
+      let i = 0;
+      indexTimer = setInterval(() => {
+        if (i > 0) document.querySelector(`#indexLanes .box[data-step="${INDEX_STEPS[i - 1]}"]`).classList.add("done");
+        if (i >= INDEX_STEPS.length) { clearInterval(indexTimer); return; }
+        document.querySelector(`#indexLanes .box[data-step="${INDEX_STEPS[i]}"]`).classList.add("on");
+        i++;
+      }, 700);
+    });
+    document.getElementById("resetIndex").addEventListener("click", () => {
+      clearInterval(indexTimer);
+      document.querySelectorAll("#indexLanes .box").forEach((b) => b.classList.remove("on", "done"));
+    });
+
+    const CHUNK_STATE_TEXT = {
+      pending: "pending → LLM extract → mark done or failed",
+      done: "status=done → CLI skips chunk (unless replace=true)",
+      failed: "status=failed → re-run CLI retries extract",
+      replace: "replace=true → delete_graph_for_document, then re-extract all chunks",
+    };
+    document.querySelectorAll("[data-chunk-state]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("chunkStateText").textContent = CHUNK_STATE_TEXT[btn.dataset.chunkState];
+      });
+    });
+
+    const QUERY_STEP_LABELS = [
+      "extract_keywords",
+      "embed low-level → entity kNN",
+      "hydrate nodes + degree rank",
+      "embed high-level → relation kNN",
+      "load edges by pairs",
+      "PathDiscover (optional)",
+      "collect chunk keys",
+      "get_chunks_by_chunk_keys",
+      "rerank chunks (optional)",
+      "format_kg_context",
+    ];
+
+    function buildQuerySteps(active) {
+      const lane = document.getElementById("querySteps");
+      lane.innerHTML = "";
+      QUERY_STEP_LABELS.forEach((label, i) => {
+        const box = document.createElement("div");
+        box.className = "box" + (i <= active ? " on" : "") + (i < active ? " done" : "");
+        box.style.fontSize = "0.65rem";
+        box.textContent = label;
+        lane.appendChild(box);
+        if (i < QUERY_STEP_LABELS.length - 1) {
+          const arr = document.createElement("span");
+          arr.className = "arrow";
+          arr.textContent = "→";
+          lane.appendChild(arr);
+        }
+      });
+    }
+
+    function simulateRetrieve() {
+      const q = document.getElementById("queryInput").value.trim();
+      const pathOn = document.getElementById("pathEnabled").checked;
+      let kw = DOC_KEYWORDS.default;
+      let fallback = "Both keyword lists present → entity + relation branches run.";
+      if (q.length < 50 && q.toUpperCase() === "BLEU") {
+        kw = DOC_KEYWORDS.short;
+        fallback = "§7.5 Short query: empty LLM lists → low_level = [full query]. Entity branch only.";
+      }
+      if (q.length > 80 && q.includes("epistemology") && q.includes("without naming")) {
+        kw = DOC_KEYWORDS.abort;
+        fallback = "§7.4 Abort: empty keywords and len≥50 → no search, empty formatted_context.";
+      }
+
+      document.getElementById("fallbackOut").textContent = fallback;
+      if (!kw.high_level_keywords.length && !kw.low_level_keywords.length && q.length >= 50) {
+        document.getElementById("kwOut").innerHTML = "<em style='color:#f85149'>No keywords — retrieval aborts</em>";
+        querySimState = { entities: [], relations: [], paths: [], chunkKeys: [] };
+        buildQuerySteps(1);
+        updateContextPreview();
+        highlightQueryGraph([], []);
+        document.getElementById("chunkKeysOut").textContent = "(none)";
+        return;
+      }
+
+      const entIds = ["scaled_dot_product_attention", "transformer", "multi_head_attention"].filter(() => kw.low_level_keywords.length);
+      const entities = entIds.slice(0, 3).map((id) => {
+        const n = TOY.nodes.find((x) => x.id === id);
+        return { id, name: n?.label.replace("\n", " ") || id, keys: TOY.entityChunkKeys[id] || [] };
+      });
+      const relations = [
+        { src: "multi_head_attention", tgt: "transformer", keys: ["1706.03762:3"] },
+      ];
+      const paths = pathOn && entities.length >= 2
+        ? [{ ids: ["transformer", "multi_head_attention", "scaled_dot_product_attention"], hops: 2 }]
+        : [];
+
+      const chunkKeys = [];
+      const seen = new Set();
+      entities.forEach((e) => e.keys.forEach((k) => { if (!seen.has(k)) { seen.add(k); chunkKeys.push(k); } }));
+      relations.forEach((r) => r.keys.forEach((k) => { if (!seen.has(k)) { seen.add(k); chunkKeys.push(k); } }));
+
+      querySimState = { entities, relations, paths, chunkKeys };
+
+      document.getElementById("kwOut").innerHTML =
+        `<span class="pill hl">high: ${kw.high_level_keywords.join(", ") || "—"}</span><br><br>` +
+        `<span class="pill ll">low: ${kw.low_level_keywords.join(", ") || q}</span>`;
+
+      document.getElementById("chunkKeysOut").textContent = chunkKeys.map((k, i) => `${i + 1}. ${k}`).join("\n") || "(no graph hits in toy sim)";
+
+      let step = 9;
+      buildQuerySteps(step);
+      highlightQueryGraph(
+        entities.map((e) => e.id),
+        paths.length ? paths[0].ids : []
+      );
+      updateContextPreview();
+      if (pathOn && paths.length) {
+        document.getElementById("pathNarrative").textContent =
+          "Path narrative (excerpt): Transformer (MODEL) … through edge (architecture, component) … Multi-Head Attention … through edge (built from) … Scaled Dot-Product";
+      }
+    }
+
+    function highlightQueryGraph(entityIds, pathIds) {
+      const el = document.getElementById("queryGraph");
+      const pathSet = new Set(pathIds);
+      const entSet = new Set(entityIds);
+      const layout = TOY_LAYOUT.index;
+      const nodes = new vis.DataSet(
+        TOY.nodes.map((n) =>
+          VIS.entityNode(n, {
+            seed: entSet.has(n.id),
+            onPath: !entSet.has(n.id) && pathSet.has(n.id),
+            position: layout[n.id],
+          })
+        )
+      );
+      const edges = new vis.DataSet(
+        TOY.edges.map((e, i) => {
+          const onPath =
+            pathIds.includes(e.from) &&
+            pathIds.includes(e.to) &&
+            Math.abs(pathIds.indexOf(e.from) - pathIds.indexOf(e.to)) === 1;
+          return VIS.toyEdge(e, i, onPath, "free");
+        })
+      );
+      if (networks.query) networks.query.destroy();
+      networks.query = VIS.mount(el, nodes, edges, { physics: { enabled: false } });
+    }
+
+    document.getElementById("runQuery").addEventListener("click", simulateRetrieve);
+
+    function estimateTokens(text) {
+      return Math.max(1, Math.floor(text.length / 4));
+    }
+
+    /** Path block in Context tab: controlled only by pathragSim; uses sim paths or demo when Query PathRAG is off. */
+    function getPathBlockForPreview() {
+      if (!document.getElementById("pathragSim").checked) {
+        return "";
+      }
+      const fromSim = querySimState.paths[0];
+      const hops = fromSim ? fromSim.hops : DEMO_PATH.hops;
+      const narrative = fromSim
+        ? "The entity Transformer is a MODEL … (from last Query simulation)"
+        : DEMO_PATH.narrative;
+      const escaped = narrative.replace(/"/g, "'");
+      return `--- Relations (KG paths) ---\nid,hop_count,narrative\n1,${hops},"${escaped}"\n`;
+    }
+
+    function updatePathPreviewStatus() {
+      const on = document.getElementById("pathragSim").checked;
+      const el = document.getElementById("pathPreviewStatus");
+      if (!el) return;
+      el.textContent = on
+        ? "Showing path block below and in the orange segment of the token bar."
+        : "Path block hidden; more token budget for evidence chunks.";
+    }
+
+    function updateContextPreview() {
+      const maxEnt = +document.getElementById("maxEnt").value;
+      const maxRel = +document.getElementById("maxRel").value;
+      const maxPath = +document.getElementById("maxPath").value;
+      const maxTotal = +document.getElementById("maxTotal").value;
+
+      let entBlock = "--- Entities (KG) ---\nid,entity_name,entity_type,description,rank\n";
+      querySimState.entities.forEach((e, i) => {
+        entBlock += `${i + 1},"${e.name}","METHOD","…",4\n`;
+      });
+      let relBlock = "--- Relations (KG) ---\nid,source,target,description,keywords,weight,rank\n1,\"multi_head_attention\",\"transformer\",\"…\",\"architecture\",1.0,1\n";
+      let pathBlock = getPathBlockForPreview();
+      updatePathPreviewStatus();
+
+      const trim = (s, max) => s.length > max * 4 ? s.slice(0, max * 4 - 3) + "..." : s;
+      entBlock = trim(entBlock, maxEnt);
+      relBlock = trim(relBlock, maxRel);
+      pathBlock = pathBlock ? trim(pathBlock, maxPath) : "";
+
+      let used = estimateTokens(entBlock) + estimateTokens(relBlock) + estimateTokens(pathBlock);
+      let chunkBudget = Math.max(0, maxTotal - used);
+      const chunkParts = [];
+      for (const key of querySimState.chunkKeys) {
+        const body = `[${key}] Attention Is All You Need\n${TOY.chunks[key] || "…"}`;
+        if (estimateTokens(chunkParts.join("\n\n") + body) > chunkBudget) break;
+        chunkParts.push(body);
+      }
+
+      const preview = [entBlock, relBlock, pathBlock, chunkParts.length ? "--- Evidence chunks ---\n" + chunkParts.join("\n\n") : "(chunks dropped — budget exhausted)"].filter(Boolean).join("\n\n");
+      document.getElementById("formattedPreview").textContent = preview || "Run Query simulation first (§6 tab).";
+
+      const bar = document.getElementById("tokenBar");
+      const tE = estimateTokens(entBlock), tR = estimateTokens(relBlock), tP = estimateTokens(pathBlock);
+      const tC = estimateTokens(chunkParts.join("\n"));
+      const tot = Math.max(1, tE + tR + tP + tC);
+      bar.innerHTML =
+        `<span style="width:${(100 * tE) / tot}%;background:#58a6ff" title="entities"></span>` +
+        `<span style="width:${(100 * tR) / tot}%;background:#a371f7" title="relations"></span>` +
+        `<span style="width:${(100 * tP) / tot}%;background:#f0883e" title="paths"></span>` +
+        `<span style="width:${(100 * tC) / tot}%;background:#3fb950" title="chunks"></span>`;
+    }
+
+    ["maxEnt", "maxRel", "maxPath", "maxTotal"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => {
+        document.getElementById("vEnt").textContent = document.getElementById("maxEnt").value;
+        document.getElementById("vRel").textContent = document.getElementById("maxRel").value;
+        document.getElementById("vPath").textContent = document.getElementById("maxPath").value;
+        document.getElementById("vTotal").textContent = document.getElementById("maxTotal").value;
+        updateContextPreview();
+      });
+    });
+    document.getElementById("pathEnabled").addEventListener("change", () => { simulateRetrieve(); updateContextPreview(); });
+    document.getElementById("pathragSim").addEventListener("change", updateContextPreview);
+
+    function renderPathMini() {
+      const el = document.getElementById("pathGraphMini");
+      const path = ["transformer", "multi_head_attention", "scaled_dot_product_attention"];
+      const pathSet = new Set(path);
+      const layout = TOY_LAYOUT.path;
+      const nodes = new vis.DataSet(
+        TOY.nodes.map((n) =>
+          VIS.entityNode(n, {
+            onPath: pathSet.has(n.id),
+            seed: n.id === "transformer",
+            position: layout[n.id],
+          })
+        )
+      );
+      const edges = new vis.DataSet(
+        TOY.edges.map((e, i) => {
+          const onPath = pathSet.has(e.from) && pathSet.has(e.to);
+          return VIS.toyEdge(e, i, onPath, "horizontal");
+        })
+      );
+      if (networks.path) networks.path.destroy();
+      networks.path = VIS.mount(el, nodes, edges, { physics: { enabled: false } });
+    }
+
+    function renderConfigTable() {
+      const filter = document.getElementById("cfgFilter").value.toLowerCase();
+      const tbody = CONFIG_ROWS.filter((r) => r[0].toLowerCase().includes(filter) || r[2].toLowerCase().includes(filter))
+        .map((r) => `<tr><td><code>${r[0]}</code></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+      document.getElementById("cfgTable").innerHTML = "<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead><tbody>" + tbody + "</tbody>";
+    }
+    document.getElementById("cfgFilter").addEventListener("input", renderConfigTable);
+
+    initTabs();
+    renderConfigTable();
+    buildQuerySteps(0);
+    simulateRetrieve();
+    updateContextPreview();
+
+  </script>
+</body>
+</html>
