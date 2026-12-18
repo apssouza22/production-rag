@@ -7,5 +7,5 @@ class RerankSearchConfig:
 
     use_hybrid: bool = True
     rerank_enabled: bool = True
-    rerank_model: str = "jina-reranker-v2-base-multilingual"
+    rerank_model: str = ""
     rerank_candidate_multiplier: int = 2

@@ -34,7 +34,7 @@ class GraphConfig(BaseModel):
     use_hybrid: bool = True
     enable_tracing: bool = True
     rerank_enabled: bool = True
-    rerank_model: str = "jina-reranker-v2-base-multilingual"
+    rerank_model: str = ""
     # OpenAI thinking / reasoning effort for gpt-5 / o-series models; None = use Settings.reasoning_effort
     reasoning_effort: ReasoningEffort | None = None
     metadata: Dict[str, Any] = {}

@@ -17,12 +17,12 @@ from src.agents.texttosql import TextToSQLService
 from src.config import Settings
 from src.domain.arxiv.client import ArxivClient
 from src.domain.db.interfaces.base import BaseDatabase
-from src.domain.jinaai.jina_reranker_client import JinaRerankerClient
 from src.domain.pdf_parser.parser import PDFParserService
 from src.domain.rrf import HybridRrfSearch
 from src.domain.search.service import SearchService
 from src.platform.embeddings.protocol import EmbeddingsClient
 from src.platform.langfuse.client import LangfuseTracer
+from src.platform.rerank.protocol import RerankerClient
 
 
 def get_request_settings(request: Request) -> Settings:
@@ -61,7 +61,7 @@ def get_embeddings_service(request: Request) -> EmbeddingsClient:
     return request.app.state.embeddings_service
 
 
-def get_reranker_service(request: Request) -> JinaRerankerClient:
+def get_reranker_service(request: Request) -> RerankerClient:
     """Get reranker service from the request state."""
     return request.app.state.reranker_service
 
@@ -109,7 +109,7 @@ HybridRrfSearchDep = Annotated[HybridRrfSearch, Depends(get_hybrid_rrf_search)]
 ArxivDep = Annotated[ArxivClient, Depends(get_arxiv_client)]
 PDFParserDep = Annotated[PDFParserService, Depends(get_pdf_parser)]
 EmbeddingsDep = Annotated[EmbeddingsClient, Depends(get_embeddings_service)]
-RerankerDep = Annotated[JinaRerankerClient, Depends(get_reranker_service)]
+RerankerDep = Annotated[RerankerClient, Depends(get_reranker_service)]
 SearchServiceDep = Annotated[SearchService, Depends(get_rerank_search_service)]
 LangfuseDep = Annotated[LangfuseTracer, Depends(get_langfuse_tracer)]
 AgenticRAGDep = Annotated[AgenticRAGService, Depends(get_agentic_rag_service)]

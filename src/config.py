@@ -149,7 +149,7 @@ class KGSettings(BaseConfigSettings):
     max_total_tokens: int = 12000
     keyword_model: str = ""
     chunk_rerank_enabled: bool = True
-    chunk_rerank_model: str = "jina-reranker-v2-base-multilingual"
+    chunk_rerank_model: str = ""
     path_retrieval_enabled: bool = False
     path_max_hops: int = 3
     path_max_paths: int = 15
@@ -178,6 +178,41 @@ class TextToSQLSettings(BaseConfigSettings):
         if not (v.startswith("postgresql://") or v.startswith("postgresql+psycopg2://")):
             raise ValueError("Database URL must start with 'postgresql://' or 'postgresql+psycopg2://'")
         return v
+
+
+class RerankSettings(BaseConfigSettings):
+    """Cross-encoder / decisions reranker configuration (provider-agnostic)."""
+
+    model_config = SettingsConfigDict(
+        env_file=[".env", str(ENV_FILE_PATH)],
+        env_prefix="RERANK__",
+        extra="ignore",
+        frozen=True,
+        case_sensitive=False,
+    )
+
+    provider: str = "decisions"
+    model: str = ""
+    instruction: str = "Is this snippet relevant to answer the given query: {document}"
+    threshold: float | None = None
+    decisions_batch_size: int = Field(default=5, ge=1, le=50)
+    decisions_max_concurrency: int = Field(default=4, ge=1, le=32)
+
+    @field_validator("instruction")
+    @classmethod
+    def validate_instruction_template(cls, value: str) -> str:
+        from src.platform.rerank.instruction import validate_rerank_instruction
+
+        return validate_rerank_instruction(value)
+
+    @field_validator("threshold")
+    @classmethod
+    def validate_threshold_range(cls, value: float | None) -> float | None:
+        if value is None:
+            return None
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("threshold must be between 0.0 and 1.0 inclusive")
+        return value
 
 
 class EmbeddingsSettings(BaseConfigSettings):
@@ -247,6 +282,7 @@ class Settings(BaseConfigSettings):
     jina_api_key: str = ""
 
     embeddings: EmbeddingsSettings = Field(default_factory=EmbeddingsSettings)
+    rerank: RerankSettings = Field(default_factory=RerankSettings)
     arxiv: ArxivSettings = Field(default_factory=ArxivSettings)
     pdf_parser: PDFParserSettings = Field(default_factory=PDFParserSettings)
     chunking: ChunkingSettings = Field(default_factory=ChunkingSettings)

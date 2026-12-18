@@ -1,4 +1,4 @@
-# Semantic RAG: How to Teach AI to Understand, Not Just Generate
+# Stop Asking LLMs to Guess Your Schema. Give Your LLM a World Model
 
 ## Contents
 
@@ -6,36 +6,32 @@
 - [Limitation of Language Models: No World Model](#limitation-of-language-models-no-world-model)
 - [Our Hypothesis](#our-hypothesis)
 - [Our Approach: Semantic RAG](#our-approach-semantic-rag)
-- [Domain Example: Combining Structured Operations and Research Literature](#domain-example-combining-structured-operations-and-research-literature)
+- [Domain Example: Operational Relational Analytics](#domain-example-operational-relational-analytics)
 - [What We Use to Build the Knowledge Base](#what-we-use-to-build-the-knowledge-base)
     - [Data](#data)
-    - [Data Model: Schema Ontology and Provenance Graph](#data-model-schema-ontology-and-provenance-graph)
-- [Tools: How the Assistant Retrieves Data](#tools-how-the-assistant-retrieves-data)
-- [Playbook: How the Assistant Reasons and Chooses Tools](#playbook-how-the-assistant-reasons-and-chooses-tools)
+    - [Data Model: Minimal Modeling and the Schema Ontology](#data-model-minimal-modeling-and-the-schema-ontology)
+- [Tools: How the Assistant Inspects and Queries Data](#tools-how-the-assistant-inspects-and-queries-data)
+- [Playbook: Text-to-SQL Generation, Review, and Self-Correction](#playbook-text-to-sql-generation-review-and-self-correction)
 - [How It Works in Practice](#how-it-works-in-practice)
-    - [Walkthrough A: A Multi-Table Structured Analytics Question](#walkthrough-a-a-multi-table-structured-analytics-question)
-    - [Walkthrough B: A Research Question with Confidence Verification](#walkthrough-b-a-research-question-with-confidence-verification)
-    - [Walkthrough C: A Hybrid Question Spanning Both Sources](#walkthrough-c-a-hybrid-question-spanning-both-sources)
+    - [Walkthrough A: A Multi-Table Relational Aggregation](#walkthrough-a-a-multi-table-relational-aggregation)
+    - [Walkthrough B: A Derived Business Formula via a Canonical Metric](#walkthrough-b-a-derived-business-formula-via-a-canonical-metric)
+    - [Walkthrough C: Catching Subtle SQL Traps with Review and Self-Correction](#walkthrough-c-catching-subtle-sql-traps-with-review-and-self-correction)
 - [What Matters Here](#what-matters-here)
 - [Architecture in Practice](#architecture-in-practice)
-    - [Relational SQL and Table Graphs vs. Dedicated Graph Databases](#relational-sql-and-table-graphs-vs-dedicated-graph-databases)
-    - [Memory, Latency, and Performance Considerations](#memory-latency-and-performance-considerations)
-    - [Limitations and Trade-offs](#limitations-and-trade-offs)
-- [Overall System Workflow](#overall-system-workflow)
-- [How to Check Assistant Answer Quality](#how-to-check-assistant-answer-quality)
+    - [Relational SQL + Schema Ontology vs. Dedicated Graph Databases](#relational-sql--schema-ontology-vs-dedicated-graph-databases)
 - [Value of the Approach](#value-of-the-approach)
 - [Conclusion](#conclusion)
 - [Explore the Reference Implementation](#explore-the-reference-implementation)
 
 ---
 
-One of the most common tasks for an AI agent is answering questions across an organization's knowledge: technical papers, operational databases, support wikis, and domain catalogs.
+One of the most common tasks for an AI agent is answering questions over an organization's operational data—orders, customers, inventories, financial ledgers, and product catalogs.
 
-Today, that capability is almost always built with Retrieval-Augmented Generation (RAG). The recipe looks deceptively simple: chunk documents, embed them into a vector store, fetch the top-N passages for a user query, and ask a language model to write an answer.
+Today, that capability is almost always approached with Retrieval-Augmented Generation (RAG). The recipe looks deceptively simple: serialize records or documents into chunks, embed them into a vector store, fetch the top-N passages for a user query, and ask a language model to write an answer.
 
-It demos beautifully. Then real users show up and ask questions that expose how fragile that straight-line pipeline actually is.
+It demos beautifully. Then real users show up and ask analytical, relational, or business-rule questions that expose how fragile a vector-only pipeline actually is.
 
-In this article, we walk through where classic RAG breaks down, why the root cause is the lack of an explicit domain model, and how to design a **Semantic RAG** architecture that combines a curated schema ontology, guarded SQL execution, hybrid lexical-plus-vector retrieval with multi-layer verification, and an optional graph search agent backed by a dual-level knowledge graph with multi-hop path discovery.
+In this article, we walk through where classic RAG breaks down on structured domains, why the root cause is the lack of an explicit domain model, and how to design a **Semantic RAG** architecture centered on a **Minimal Modeling data model**, a version-controlled **Schema Ontology**, live schema introspection, and **guarded, review-driven SQL execution**.
 
 > **Want to see this running in code?** This article focuses on the architectural approach and design trade-offs rather than code walkthroughs. Every pattern described here is backed by a working reference implementation in this repository—see [Explore the Reference Implementation](#explore-the-reference-implementation) at the end to run the stack locally or browse the source.
 
@@ -43,7 +39,7 @@ In this article, we walk through where classic RAG breaks down, why the root cau
 
 ## Where Classic RAG Fails
 
-Across production AI deployments—whether in commerce, analytics, compliance, or scientific research—the classic pipeline hits the same wall:
+Across production AI deployments—whether in commerce, analytics, finance, or operations—the classic pipeline hits the same wall:
 
 `vector search -> take top-N chunks -> stuff into LLM prompt -> generate`
 
@@ -59,23 +55,24 @@ Consider straightforward operational questions:
 
 In a relational database, these are exact aggregations over foreign keys and predicates (`COUNT(*)`, `SUM(amount)`, `return_date IS NULL`). A classic RAG assistant instead retrieves top-5 or top-10 text fragments, sees only a tiny sample of records, and either guesses a count or returns an incomplete list. The user asked for an exact aggregate; vector search can only ever offer a sample.
 
-### 2. When you need a precise fact or business formula, not a guess
+### 2. When you need a precise business formula, not a guess
 
 Some questions have zero tolerance for "close enough":
 
 - *"What is customer 148's outstanding balance?"* — this is not a stored column; it is a domain rule combining rental rates, per-day late fees on overdue returns, and all payments made up to the effective date.
-- *"Which paper actually made this benchmark claim?"* — confusing two similarly worded papers or fabricating a citation destroys user trust.
+- *"Which customers qualify for the quarterly rewards program?"* — eligibility depends on exact payment-count thresholds, minimum spend, and rolling calendar windows.
 
-Pure semantic similarity produces answers that *read* confidently even when the numbers are approximated or the cited source never appeared in retrieval.
+Pure semantic similarity—or even naive Text-to-SQL over raw table definitions—produces answers that *read* confidently even when the numbers are approximated or the formula drifts from company rules.
 
 ### 3. Relational and multi-hop domain questions
 
-Consider questions whose answers live in *relationships* across entities rather than inside a single paragraph:
+Consider questions whose answers live in *relationships* across normalized tables rather than inside a single row or paragraph:
 
-- *"Which actor appears in the most films, and how many?"* (requires traversing `actor -> film_actor -> film` with grouping and tie-breaking).
-- *"How does scaled dot-product attention connect to training efficiency across these research papers?"* (spans concepts and relationships scattered across multiple sections and documents).
+- *"Which actor appears in the most films, and how many?"* (requires traversing `actor -> film_actor -> film` with grouping and deterministic tie-breaking).
+- *"Which city has the most customers?"* (requires traversing `customer -> address -> city` and aggregating across foreign keys).
+- *"How much total revenue did each film category generate?"* (requires a five-table join chain from `payment` through `rental`, `inventory`, `film`, and `film_category` to `category`).
 
-Naive RAG matches surface vocabulary. It does not understand join paths, business definitions, or multi-hop entity relationships.
+Naive RAG matches surface vocabulary. It does not understand join paths, foreign-key semantics, or multi-hop relational logic.
 
 ---
 
@@ -83,14 +80,14 @@ Naive RAG matches surface vocabulary. It does not understand join paths, busines
 
 All three failure modes trace back to one reality: language models do not possess an explicit, queryable world model of your domain.
 
-To an LLM, facts, business formulas, and table relationships are statistical patterns compressed into weights. Without external structure, the model predicts plausible continuations rather than executing formal logic. In practice, that surfaces as:
+To an LLM, table relationships, join keys, and business formulas are statistical patterns compressed into weights. Even if you paste raw `CREATE TABLE` DDL into a prompt, DDL tells the model *how data is stored*, not *what it means*. Without an explicit semantic layer, the model predicts plausible continuations rather than executing formal domain logic. In practice, that surfaces as:
 
 - **Invented joins or columns** when translating questions into database queries.
 - **Inconsistent business formulas**—improvising how derived metrics like "customer balance" are calculated on every request, such as including late fees on one run and omitting them on the next.
-- **Hallucination laundering**—wrapping weakly related passages in polished prose and convincing citation formatting.
-- **Inability to know when to stop**—answering off-topic or unsupported questions from whatever chunks happened to rank highest.
+- **Silent SQL bugs**—`NOT IN` traps with nullable columns, wrong grouping keys, or ambiguous joins that execute without error and return subtly wrong numbers.
+- **Unbounded schema exposure**—querying internal audit tables, staging views, or uncurated columns that were never meant for user-facing analytics.
 
-For systems where accuracy and auditability matter, asking the LLM to *be* the knowledge store and domain ontologist is the wrong division of labor.
+For systems where numerical accuracy and auditability matter, asking the LLM to *be* the database and domain ontologist is the wrong division of labor.
 
 ---
 
@@ -98,13 +95,13 @@ For systems where accuracy and auditability matter, asking the LLM to *be* the k
 
 We start from a simple architectural principle: **the domain model should be authored explicitly and stored outside the LLM.**
 
-The LLM stops acting as a fuzzy memory bank and becomes an **orchestrator and translator**—understanding user intent, selecting the right retrieval channel, translating questions into formal queries against an explicit schema, and verifying that every claim is grounded before responding.
+The LLM stops acting as a fuzzy memory bank and becomes a **semantic translator and query planner**—understanding user intent, consulting a curated domain ontology, inspecting live database schemas, translating questions into formal SQL, and verifying the query before execution.
 
-Concretely, instead of relying on a single vector search step, we:
+Concretely, instead of relying on vector search over flattened text—or dumping raw DDL into a single prompt—we:
 
-1. **Externalize domain structure**—defining tables, relationships, canonical business metrics, and document hierarchies outside the model.
-2. **Equip the assistant with specialized retrieval tools**—hybrid lexical+vector search with cross-encoder reranking, live schema introspection paired with read-only SQL execution, and an optional entity/relation knowledge graph.
-3. **Encode reasoning playbooks as state machines**—explicit routing, confidence gates, SQL review loops, citation checks, and abstention policies so the assistant knows *how* to combine tools and *when* to refuse.
+1. **Externalize domain structure into a Schema Ontology**—explicitly defining curated tables (nodes), columns (attributes), directed relationships (edges), and canonical business formulas (metrics) in version control.
+2. **Pair semantic contracts with live introspection and guarded SQL**—combining ontology meaning with live DDL, sample rows, table allowlisting, and strict read-only execution.
+3. **Encode SQL reasoning as a bounded state machine**—requiring structured reasoning, a dedicated second-pass SQL review step, and bounded self-correction loops when queries fail or need refinement.
 
 ---
 
@@ -115,51 +112,46 @@ flowchart LR
     subgraph classic["Classic RAG"]
         CQ["User Query"] --> CV["Vector Search<br/>top-N chunks"]
         CV --> CL["LLM Prompt"]
-        CL --> CA["Unverified Answer"]
+        CL --> CA["Approximated Answer"]
     end
 
-    subgraph semantic["Semantic RAG"]
-        SQ["User Query"] --> RT["Knowledge Router<br/>classify & decompose"]
-        RT -->|"structured / aggregate"| SQL["Text-to-SQL Agent<br/>Schema Ontology + SQL Review"]
-        RT -->|"conceptual / literature"| DOC["Agentic Document RAG<br/>Hybrid RRF + Rerank + Verification"]
-        RT -.->|"parallel companion (if KG enabled)"| KG["Graph Search Agent<br/>Dual-Level KG + PathRAG + Verification"]
-        SQL --> SYN["Synthesize & Cite"]
-        DOC --> SYN
-        KG -.-> SYN
-        SYN --> SA["Grounded, Verifiable Answer<br/>(or Honest Abstention)"]
+    subgraph semantic["Ontology-Guided SQL Semantic RAG"]
+        SQ["User Query"] --> ONT["Schema Ontology<br/>Nodes · Edges · Metrics · Attributes"]
+        ONT --> INSP["Live Schema Inspection<br/>Allowlisted DDL + Sample Rows"]
+        INSP --> GEN["SQL Generation<br/>Structured Reasoning + Query"]
+        GEN --> REV["SQL Review Gate<br/>Join, Null & Formula Checks"]
+        REV --> EXEC["Guarded Read-Only SQL<br/>PostgreSQL Execution"]
+        EXEC -->|"rows or error<br/>(bounded loop)"| GEN
+        EXEC --> SA["Exact, Auditable Answer<br/>+ Executed SQL"]
     end
 ```
 
-When a question arrives, the system does not blindly embed it and grab five chunks. Instead:
+When a question arrives, the system does not blindly embed it and grab five text chunks. Instead:
 
-1. A **Knowledge Router** evaluates which knowledge sources are needed—structured database, unstructured documents, or both—and dispatches targeted sub-questions in parallel. Whenever the document channel is selected and the knowledge graph is enabled, it automatically fans out a **Graph Search Agent** in parallel as a structural companion.
-2. Questions requiring counts, listings, filters, joins, or business metrics run through a **Text-to-SQL agent** grounded in a version-controlled **Schema Ontology** plus live schema introspection and a dedicated SQL review step.
-3. Questions requiring explanations, methodologies, or findings run through an **Agentic Document RAG** state machine using **hybrid search (BM25 + vector + RRF)**, **cross-encoder reranking**, **document grading**, and a shared **three-layer confidence, strict document-ID citation, and grounding verification** pipeline.
-4. For thematic or cross-passage conceptual exploration, a dedicated **Graph Search Agent** (available standalone or as a Knowledge Router companion) routes through an optional **Dual-Level Knowledge Graph** (with **PathRAG** multi-hop narration), loads provenance-linked evidence chunks, and applies the same guardrail, grading, and post-generation verification pipeline.
+1. **Semantic grounding comes first**: The agent starts with a version-controlled **Schema Ontology** that defines approved tables, canonical `JOIN` templates, and exact SQL business metrics—eliminating guesswork about domain rules.
+2. **Live introspection supplies physical truth**: After selecting the relevant tables from the allowlist, the agent inspects live DDL column types and a handful of current sample rows so its SQL matches the actual database state.
+3. **Generation is separated from review and execution**: The model emits structured reasoning alongside a candidate SQL query, a dedicated review step audits that SQL for classic relational bugs, and a read-only guard executes it safely against PostgreSQL—looping back for bounded self-correction if an error occurs.
+4. **Every answer is auditable by construction**: Outputs are backed by exact database result sets and the exact SQL statements executed to produce them.
 
-Every output is traceable back to its exact evidence: the executed SQL statements and row counts on the structured path, or verified document-ID citations (e.g., `[Source: <document ID>]`), source metadata, and relevance scores on the document and graph paths.
+*(In broader enterprise platforms, this ontology-guided SQL engine also composes cleanly behind a multi-source router alongside unstructured document search—each answering the class of questions its storage engine was built for.)*
 
 ---
 
-## Domain Example: Combining Structured Operations and Research Literature
+## Domain Example: Operational Relational Analytics
 
-To make this concrete, consider an illustrative domain combining two distinct knowledge surfaces:
+To make the data model and SQL approach concrete, consider a normalized operational database—such as the classic 15-table **DVD Rental Analytics** schema (Pagila)—tracking films, actors, categories, languages, physical store inventories, retail stores, staff, customers, addresses, cities, countries, rental checkouts/returns, and partitioned payments.
 
-1. **Structured Operational Database (DVD Rental Analytics)**
-   A normalized relational database (such as the classic 15-table Pagila rental schema) tracking films, actors, categories, languages, physical store inventories, retail stores, staff, customers, addresses, cities, countries, rental checkouts/returns, and partitioned payments.
-    - *Typical questions:*
-        - *"How many films have never been rented?"*
-        - *"What is the total payment revenue for store 1?"*
-        - *"Which customer has the highest outstanding balance?"*
+Real questions over this schema immediately span all three failure modes of classic RAG:
 
-2. **Unstructured Research Corpus (e.g., AI Research Papers)**
-   Academic PDFs parsed into hierarchical sections, stored with structured metadata in PostgreSQL, and indexed as searchable chunks in OpenSearch.
-    - *Typical questions:*
-        - *"How does multi-head attention work in the Transformer architecture?"*
-        - *"What trade-offs do papers report between rerankers and bi-encoders?"*
-
-3. **Hybrid Multi-Source Questions**
-   Questions that combine quantitative database facts with conceptual explanations—requiring parallel execution across both agents and a single synthesized response.
+- **Exact aggregations & filtering**
+  - *"How many films have never been rented?"*
+  - *"How many rentals have not been returned yet?"*
+- **Multi-table relational traversals**
+  - *"Which city has the most customers?"* (`customer -> address -> city`)
+  - *"Which film category generated the highest total sales?"* (`payment -> rental -> inventory -> film -> film_category -> category`)
+- **Derived business formulas**
+  - *"Which customer has the highest outstanding balance?"* (rental fees + overdue per-day late charges − payments up to the effective date)
+  - *"Which physical copies of a film are currently in stock at store 1?"* (inventory rows with no active unreturned rental)
 
 ---
 
@@ -167,19 +159,22 @@ To make this concrete, consider an illustrative domain combining two distinct kn
 
 ### Data
 
-Rather than flattening everything into text blobs, each type of data lives in the representation that preserves its semantics:
+Rather than flattening operational tables into text blobs, the architecture separates **physical storage**, **semantic meaning**, and **live physical metadata**:
 
 | Layer | Storage | What It Holds | Role |
 |---|---|---|---|
-| **Relational business data** | PostgreSQL | Normalized operational tables (e.g., `film`, `actor`, `inventory`, `rental`, `payment`, `customer`, `store`) | Exact filters, joins, counts, revenue and balance calculations |
-| **Document metadata & parsed text** | PostgreSQL | Document metadata (canonical ID, title, authors, categories, dates) + parsed Markdown sections | Durable source of truth and idempotent upserts |
-| **Hybrid chunk index** | OpenSearch | Structure-aware child chunks with raw text, optional contextualized text, section breadcrumbs, and dense HNSW vectors | Fast lexical (BM25) + semantic (kNN) retrieval fused via RRF |
-| **Schema ontology** | Versioned YAML | Curated `nodes`, `edges`, `metrics`, and `attributes` | Authoritative semantic contract for the SQL agent |
-| **Dual-level knowledge graph** *(optional)* | PostgreSQL + OpenSearch | Relational table graph (entity nodes, relation edges, and extraction provenance) + separate entity and relation kNN indices | Thematic/entity routing and 1–3 hop path narration with chunk provenance |
+| **Relational business data** | PostgreSQL | Normalized operational tables (e.g., `film`, `actor`, `inventory`, `rental`, `payment`, `customer`, `store`) | Exact filters, joins, counts, revenue, and balance calculations |
+| **Schema ontology** | Versioned YAML | Curated `nodes`, `edges`, `metrics`, and `attributes` | Authoritative semantic contract, join templates, canonical metrics, and table allowlist |
+| **Live schema catalog** | PostgreSQL system metadata | On-demand `CREATE TABLE` DDL and a few current sample rows per selected table | Physical ground truth for column names, types, and value formatting without stale snapshots |
 
-### Data Model: Schema Ontology and Provenance Graph
+### Data Model: Minimal Modeling and the Schema Ontology
 
-To teach the assistant *how the domain works*, we separate structural meaning from raw storage using a modeling pattern inspired by **Minimal Modeling**—decomposing the relational domain into **Nodes** (anchors/tables), **Attributes** (columns), **Edges** (directed relationships), and **Metrics** (canonical business formulas).
+Raw DDL tells an LLM *how data is stored*, not *how the business thinks about it*. To teach the assistant *how the domain works*, we separate structural meaning from physical storage using a modeling pattern inspired by **Minimal Modeling**—decomposing the relational domain into four first-class primitives:
+
+- **Nodes (Anchors / Tables)** — the curated business entities the assistant is allowed to query. Nodes double as the **table allowlist**, keeping internal, staging, or sensitive tables completely out of reach.
+- **Attributes (Columns)** — column-level semantics, units, and value conventions, plus an `embeddable` flag indicating whether vector search is available for the field.
+- **Edges (Directed Relationships)** — explicit, named foreign-key paths between tables (including nullable or many-to-many links), paired with working `JOIN` SQL so the model never invents join keys.
+- **Metrics (Canonical Business Formulas)** — version-controlled SQL definitions (including multi-CTE calculations) for derived concepts like outstanding balance, active rentals, or store revenue, eliminating formula drift across requests.
 
 ```mermaid
 erDiagram
@@ -192,7 +187,7 @@ erDiagram
         string node_id "Parent table"
         string attribute "Column name"
         string description "Type & semantics"
-        bool embeddable "Semantic search flag"
+        bool embeddable "Vector search available"
     }
     ONTOLOGY_EDGE {
         string relation "Named relationship"
@@ -206,7 +201,7 @@ erDiagram
         string node_id "Primary table"
         string description "Exact business rule"
         string query "Full canonical SQL / CTE"
-        bool embeddable "Semantic search flag"
+        bool embeddable "Vector search available"
     }
 
     ONTOLOGY_NODE ||--o{ ONTOLOGY_ATTRIBUTE : "has columns"
@@ -214,15 +209,15 @@ erDiagram
     ONTOLOGY_NODE ||--o{ ONTOLOGY_METRIC : "defines analytics"
 ```
 
-Every object carries service metadata designed specifically for LLM reasoning:
+Every object carries lightweight metadata designed specifically for LLM reasoning:
 
 - **`description`** — concise business semantics telling the model *when* and *why* to use a table, edge, or metric.
-- **`query` (few-shot SQL pattern)** — a working PostgreSQL query or `JOIN` template that acts as an in-context example, sharply reducing syntax and join-key errors.
+- **`query` (few-shot SQL pattern)** — a working PostgreSQL query or `JOIN` template that acts as an in-context example, sharply reducing syntax, quoting, and join-key errors.
 - **`embeddable` (`true`/`false`)** — indicates whether vector search is available for the field.
 
 Static sample rows are deliberately omitted from ontology nodes: a live schema-inspection tool fetches current DDL and a few sample rows per selected table at query time, avoiding stale snapshots and redundant prompt tokens.
 
-Here is an abbreviated excerpt showing how a rental-domain ontology can encode a table, a relationship, a column attribute, and a multi-CTE business metric:
+Here is an abbreviated excerpt showing how a rental-domain ontology encodes a table node, a directed relationship edge, a multi-CTE business metric, and column attributes:
 
 ```yaml
 nodes:
@@ -260,6 +255,10 @@ metrics:
 
 attributes:
   - node_id: film
+    attribute: description
+    description: Plot synopsis describing the film's storyline and themes.
+    embeddable: true
+  - node_id: film
     attribute: rating
     description: MPAA content rating (G, PG, PG-13, R, NC-17).
     embeddable: false
@@ -269,99 +268,36 @@ attributes:
     embeddable: false
 ```
 
-At startup, the ontology is validated against a strict schema, formatted into the SQL agent's system instructions as the **sole authoritative source** of relationships and metrics, and used to drive **table allowlisting** so the agent can only query curated tables.
+Treating the ontology as a **versioned engineering contract** unlocks three operational guarantees at startup:
 
-On the **unstructured document side**, representation matters just as much:
-
-- **Structure-aware hierarchical chunking**: Documents are split at section boundaries (targeting ~600 words with 100-word overlap when a section exceeds 800 words) rather than arbitrary character offsets. Every child chunk retains a section breadcrumb (e.g., `Methods > Training`) and a prepended document title + abstract header so no fragment loses its identity. Duplicate-abstract sections (>80% word overlap) and boilerplate metadata blocks are stripped before indexing.
-- **Two-field contextual retrieval (optional)**: When enabled at index time, an LLM situates each chunk within the full document to build a contextualized retrieval field while preserving the untouched raw chunk text. **Retrieval** searches the contextualized field (both BM25 and embeddings benefit from missing proper nouns), while **reranking and answer generation** read raw chunk text so the model never cites machine-written preambles as source facts.
-- **Graph provenance (optional)**: When the Dual-Level Knowledge Graph is enabled, an index-time extraction pass populates relational entity and relation tables in PostgreSQL, storing chunk provenance keys (`{document_id}:{chunk_index}`) on every node and edge so every graph hit resolves back to verifiable raw passages.
+1. **Fail-fast validation**: The YAML ontology is validated against a strict schema at startup so broken definitions fail before serving traffic.
+2. **Single source of truth in prompts**: Nodes, edges, and metrics are formatted into the SQL agent's system instructions as the **sole authoritative source** of joins and business formulas.
+3. **Enforced table allowlisting**: The set of node IDs directly drives database tool allowlisting, ensuring the agent can only inspect and query approved tables.
 
 ---
 
-## Tools: How the Assistant Retrieves Data
+## Tools: How the Assistant Inspects and Queries Data
 
-Once the knowledge base and domain model are in place, the assistant interacts with data through three specialized retrieval capabilities.
+Once the relational database and schema ontology are in place, the assistant interacts with live data through three tightly scoped SQL tools over PostgreSQL:
 
-### 1. Hybrid Lexical + Vector Search with Cross-Encoder Reranking
+- **Table discovery** — lists only the allowlisted tables derived from the ontology's nodes, ensuring the model never sees or queries unapproved tables.
+- **Live schema inspection** — fetches exact `CREATE TABLE` DDL (column names, types, constraints) and a few live sample rows for the specific tables selected for the question.
+- **Guarded read-only SQL execution** — executes SQL through a strict read-only guard that rejects empty queries, blocks all DDL/DML keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `TRUNCATE`, `GRANT`, `REVOKE`), and enforces that every statement begins with `SELECT` or `WITH`.
 
-Document retrieval treats keyword search and vector search as **equal peers** inside a single OpenSearch index:
+### Why Pair a Static Ontology with Live Introspection?
 
-- **Provider-agnostic embeddings with local caching**: Embedding generation sits behind a thin provider abstraction so models can be swapped without touching retrieval logic—for example, pairing dense OpenAI embeddings with a local disk cache for repeated passage and query lookups, or switching to asymmetric retrieval encoders (such as Jina AI's separate passage and query encoding modes).
-- **Leg A — Boosted BM25**: Matches across weighted text fields—giving highest weight to contextualized chunk text (`4×`), followed by raw chunk text (`2×`), document title (`2×`), and abstract (`1×`)—with automatic fuzziness and a 2-character prefix guard (handling typos without confusing short acronyms). Text fields use snowball stemming and stopword removal; author names use a plain analyzer so surnames are never mangled.
-- **Leg B — HNSW kNN Vector Search**: Cosine similarity over dense embeddings (e.g., 1024-d vectors with HNSW graph parameters tuned for recall).
-- **Reciprocal Rank Fusion (RRF)**: Both legs over-fetch (`2 × K`) and are fused inside OpenSearch using rank position rather than incompatible raw scores:
+Either mechanism alone leaves a blind spot:
 
-  $$\text{RRF}(d) = \sum_{l} \frac{1}{k + \text{rank}_l(d)}, \quad k = 60$$
-- **Cross-Encoder Reranking**: A cross-encoder reranker jointly reads the query and the raw chunk text of the top `2 × K` candidates to produce the final top-K ordering.
+- **Live DDL alone lacks business semantics** — column names do not tell an LLM how `customer_balance` combines late fees and payments, or which join path is canonical when multiple foreign keys exist.
+- **A static YAML ontology alone drifts from physical reality** — hand-copying column types and sample rows into YAML bloats prompts and goes stale after migrations.
 
-Every external dependency degrades gracefully: if embeddings fail, search falls back to BM25-only; if reranking fails, the RRF ordering is preserved.
-
-### 2. Live Schema Introspection + Guarded Read-Only SQL
-
-For structured queries, the database agent uses three scoped tools over PostgreSQL:
-
-- **Table discovery** — lists the allowlisted tables from the live database.
-- **Live schema inspection** — fetches exact DDL column types and a few sample rows per selected table.
-- **Guarded read-only SQL execution** — executes SQL through a strict read-only guard that rejects empty queries, blocks all DDL/DML keywords (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `TRUNCATE`, `GRANT`, `REVOKE`), and enforces that statements begin with `SELECT` or `WITH`.
-
-Why combine the YAML ontology with live introspection? Because they answer different questions: **the ontology supplies meaning** (canonical joins, business metrics, approved scope), while **introspection supplies ground truth** (exact column names, types, and 3 live sample rows per table so the model sees current value formatting without duplicating static example rows in YAML).
-
-### 3. Dual-Level Knowledge Graph & PathRAG Retrieval *(Optional Channel)*
-
-For thematic or multi-hop queries across documents, an optional LightRAG-inspired retrieval service bypasses raw query-to-chunk similarity:
-
-```mermaid
-flowchart LR
-    Q["User Query"] --> KW["Dual Keyword Split<br/>(LLM structured)"]
-    KW -->|"low-level<br/>(specific entities)"| KE["Entity Vector Index<br/>(kNN search)"]
-    KW -->|"high-level<br/>(broad themes)"| KR["Relation Vector Index<br/>(kNN search)"]
-    KE --> PG[("PostgreSQL Table Graph<br/>Entity Nodes + Relation Edges")]
-    KR --> PG
-    PG --> PR{"PathRAG<br/>enabled?"}
-    PR -->|"yes (>= 2 seeds)"| DFS["Bounded Subgraph DFS<br/><= 3 hops, edge-flow rank"]
-    PR -->|"no"| PROV["Collect Chunk Provenance Keys"]
-    DFS --> PROV
-    PROV --> CH["Fetch Evidence Chunks<br/>from Hybrid Index"]
-    CH --> RR["Cross-Encoder Rerank<br/>(full query vs raw chunk text)"]
-    RR --> CTX["Token-Budgeted Context<br/>Entities + Relations + Paths + Chunks"]
-```
-
-1. An LLM splits the user query into **low-level keywords** (specific entities, methods, metrics) and **high-level keywords** (broad themes and concepts).
-2. Low-level keywords search the **entity vector index** and hydrate matching entity records ranked by graph degree; high-level keywords search the **relation vector index** and hydrate matching relation records ranked by edge weight.
-3. When **PathRAG** is enabled and at least two entity seeds are retrieved, the system loads a bounded incident-edge subgraph from PostgreSQL (capped at 500 edges and 100 nodes), runs depth-first search up to **3 hops** between seed pairs, scores paths with edge-flow weighting, and narrates each path into structured prose.
-4. All provenance chunk keys are resolved against the hybrid chunk index, optionally reranked with the cross-encoder against the full user query, and assembled under explicit token budgets (separate caps for entities, relations, paths, and total context).
-5. Inside the **Graph Search agent**, the graph-retrieval tool wraps this service, filters evidence chunks below a relevance floor (e.g., `0.25`), computes the same weighted confidence score (`0.7 * top1 + 0.3 * mean(top3)`), and returns both the token-budgeted context and structured entity, relation, and path payloads.
+Combining both gives a clean separation of responsibilities: **the ontology supplies meaning** (canonical joins, derived business metrics, approved scope), while **live introspection supplies physical ground truth** (exact column names, types, and current sample values).
 
 ---
 
-## Playbook: How the Assistant Reasons and Chooses Tools
+## Playbook: Text-to-SQL Generation, Review, and Self-Correction
 
-Tools alone are not enough—the assistant needs explicit reasoning playbooks encoded as **state machines** (such as directed agent workflows) rather than a single prompt hoping for the best.
-
-### Playbook 1: Multi-Source Knowledge Router
-
-```mermaid
-flowchart TD
-    Q["User Query"] --> CL["Classify Query<br/>Decision predicates (threshold 0.5)<br/>fallback: structured output"]
-    CL -->|"Documents"| DOC["Agentic Document RAG"]
-    CL -.->|"Graph (parallel companion<br/>when Documents routed & KG enabled)"| KG["Graph Search Agent"]
-    CL -->|"Database"| DB["Text-to-SQL Agent"]
-    DOC --> FIL["Filter Companion Output<br/>Drop abstained/failed graph result<br/>when other sources succeeded"]
-    KG -.-> FIL
-    DB --> FIL
-    FIL --> SYN{"Usable sources?"}
-    SYN -->|"1 source"| RET["Return verbatim<br/>(skip synthesis LLM call)"]
-    SYN -->|"2+ sources"| LLM["Synthesize Results<br/>Merge & deduplicate overlap"]
-    LLM --> OUT["Final Answer"]
-    RET --> OUT
-```
-
-- **Classification**: Evaluates independent binary predicates for the unstructured document and structured database channels via a lightweight decision model (threshold `0.5`), falling back to structured-output chat classification that also rewrites source-specific sub-questions. If neither threshold triggers, it defaults safely to document retrieval.
-- **Parallel Fan-Out with Graph Companion**: Dispatches active branches concurrently so multi-source queries do not pay sequential latency. Whenever document retrieval is selected and the knowledge graph is enabled, the router automatically launches the Graph Search agent in parallel so structural KG insights run alongside hybrid chunk retrieval with zero extra sequential hop.
-- **Fault-Isolated Companion Filtering & Synthesis**: Before synthesis, a filtering step drops an abstained or failed graph-companion result whenever another source succeeded—ensuring the optional graph branch can enrich answers without ever degrading a healthy document or SQL response. If only one usable source remains, its answer is returned verbatim without an extra LLM call; otherwise a synthesis step merges **Documents** (primary prose), **Graph** (deduplicated entities, multi-hop paths, and cross-document bridges), and **Database** (exact structured metrics) while preserving verified document-ID citations.
-
-### Playbook 2: Text-to-SQL Generation, Review, and Self-Correction
+Tools alone are not enough—a single prompt that writes and runs SQL in one shot still suffers from silent join bugs, null traps, and runaway retries. Instead, the SQL reasoning loop is encoded as an explicit, bounded **state machine**:
 
 ```mermaid
 flowchart LR
@@ -376,73 +312,26 @@ flowchart LR
     RQ -->|"rows or SQL error"| GQ
 ```
 
-Every SQL generation step outputs a validated payload requiring explicit reasoning plus **exclusively** either a SQL query or a final answer (never both, never neither). Before any query touches PostgreSQL, a dedicated **SQL review** step checks it for classic SQL bugs—`NOT IN` with `NULL`, `UNION` vs. `UNION ALL`, exclusive `BETWEEN` bounds, type mismatches, quoting, and join columns. If execution returns an error or unexpected empty result, the output loops back into query generation for self-correction, capped at a fixed loop budget (e.g., 5 iterations).
+Four design choices make this playbook reliable in production:
 
-### Playbook 3: Agentic Document RAG with Defence-in-Depth Verification
-
-```mermaid
-flowchart TD
-    S(["Start"]) --> GR["Scope Guardrail<br/>Score 0-100 (threshold 60)<br/>Fails CLOSED on error"]
-    GR -->|"< 60"| OOS["Polite Out-of-Scope Refusal"]
-    GR -->|">= 60"| R["Plan Retrieval<br/>(bounded: max 2 attempts)"]
-    R -->|"exhausted"| AB0["Abstain: Max Attempts"]
-    R -->|"retrieve"| TR["Hybrid Retrieval + Rerank<br/>BM25 + kNN + RRF, floor 0.25"]
-    TR --> CR["Layer 1: Retrieval Confidence<br/>0.7*top1 + 0.3*mean(top3) >= 0.35"]
-    CR -->|"low confidence / 0 docs"| AB1["Abstain: Low Retrieval Confidence"]
-    CR -->|"pass"| GD["Grade Relevance<br/>Binary judge (fails OPEN)"]
-    GD -->|"irrelevant"| RW["Rewrite Query"]
-    RW --> R
-    GD -->|"relevant"| GA["Generate Answer<br/>Mandatory [Source: ID] citations"]
-    GA --> VA["Validate Answer (shared pipeline)"]
-    VA --> L2["Layer 2: Strict Citation Check (always-on)<br/>verify [Source: ID] vs retrieved set<br/>(free-form titles rejected)"]
-    L2 -->|"unverified / missing citation"| AB2["Abstain: Citation Mismatch"]
-    L2 -->|"valid (or clean refusal)"| L3["Layer 3: Grounding Judge (always-on)<br/>supported / partial / unsupported<br/>threshold >= 0.6 (fails CLOSED)"]
-    L3 -->|"unsupported or < 0.6"| AB3["Abstain: Ungrounded Answer"]
-    L3 -->|"supported / partial"| E(["End: Verified Answer"])
-```
-
-Post-generation verification (Layers 2 and 3) is **always-on** and lives in a shared answer-validation pipeline reused across both document and graph agents:
-
-- **Strict canonical-ID citations**: Every non-refusal answer must cite retrieved evidence using a strict canonical document-ID format such as `[Source: <document ID>]` (for example, `[Source: 1706.03762]` in a research corpus, normalizing version suffixes and catching multiline citation tags). Free-form titles inside citation tags and IDs absent from the retrieved set are rejected immediately—eliminating fuzzy title-matching loopholes. If the model explicitly declines with an insufficient-information response, citation checks are bypassed so valid refusals are not penalized.
-- **Asymmetric fail-safe judgement**: The LLM judgement gates fail in opposite directions based on the asymmetric cost of error:
-    - **Guardrail** and **Abstention Judge** **fail closed**: if the guardrail model fails, it defaults below the acceptance threshold (e.g., `50` vs. `60`) and refuses; if the abstention judge fails, it defaults to `partial` below the confidence threshold (e.g., `0.5` vs. `0.6`) and abstains. Passing `partial` answers append an explicit incompleteness note.
-    - **Document Grading** **fails open**: if the grader model fails, it falls back to a minimal context-length heuristic (`> 50` characters) and proceeds to generation (which is still protected downstream by citation validation and the abstention judge), avoiding unnecessary refusals when good context was already retrieved.
-
-### Playbook 4: Agentic Graph Search
-
-Rather than treating the Dual-Level Knowledge Graph as an unguarded retrieval script, a dedicated **Graph Search agent** (usable standalone or as a Knowledge Router companion) runs the same defence-in-depth state machine over graph-structured context:
-
-```mermaid
-flowchart LR
-    S(["Start"]) --> GR["Scope Guardrail<br/>(fails CLOSED)"]
-    GR -->|">= 60"| R["Plan Retrieval<br/>(max 2 attempts)"]
-    R --> TR["Graph Retrieval<br/>Dual-Level KG + PathRAG<br/>chunk floor 0.25"]
-    TR --> CR["Retrieval Confidence<br/>threshold >= 0.35"]
-    CR -->|"pass"| GD["Grade Relevance<br/>(fails OPEN)"]
-    GD -->|"irrelevant"| RW["Rewrite Query"]
-    RW --> R
-    GD -->|"relevant"| GA["Generate Answer<br/>Structured KG sections +<br/>[Source: ID] citations"]
-    GA --> VA["Validate Answer<br/>Shared Verification Pipeline<br/>(Citations + Grounding Judge)"]
-    VA --> E(["End: Verified Answer +<br/>Entities, Relations & Paths"])
-```
-
-- **Structured Graph Synthesis**: Generation formats supported evidence into explicit markdown sections—**Direct Answer**, **Key Entities & Roles**, **Relationships & Multi-Hop Connections**, and **Cross-Document Bridges & Themes**—omitting unsupported sections so the response stays concise and complements (rather than duplicates) narrative prose from hybrid document retrieval.
-- **Uniform Grounding Guarantee**: Because post-generation verification runs the exact same shared validation pipeline, entity and path claims are still anchored to retrieved provenance chunks via `[Source: <document ID>]` citations and checked by the fail-closed abstention judge.
-- **Inspectable Graph Output**: Alongside the answer and execution trace, the graph agent exposes the retrieval mode (standard KG vs. PathRAG), extracted high-level and low-level keywords, and structured entities, relations, and paths.
+1. **Scoped schema discovery before query writing**: The agent lists allowlisted tables, uses ontology edges to pick only the tables relevant to the question, and inspects live DDL + sample rows for just that subset—keeping context focused and token usage low.
+2. **Exclusive structured output**: Every generation step outputs a validated payload containing explicit reasoning plus **exclusively** either a candidate SQL query or a final answer (never both, never neither). This enforces a clean transition between querying and answering.
+3. **Dedicated second-pass SQL review**: Before any query touches PostgreSQL, a dedicated review step audits it for classic relational pitfalls—`NOT IN` with nullable columns, `UNION` vs. `UNION ALL`, exclusive `BETWEEN` bounds, type mismatches, identifier quoting, grouping keys, and adherence to ontology join paths.
+4. **Guarded execution with bounded self-correction**: After passing the read-only guard, the database result (rows or a PostgreSQL error message) feeds back into the generation step. If a query fails or returns an unexpected empty set, the agent inspects the feedback and revises its SQL—capped at a strict loop budget (e.g., 5 iterations) so execution always terminates cleanly.
 
 ---
 
 ## How It Works in Practice
 
-Let's trace three concrete questions through the live playbooks.
+Let's trace three concrete questions through the ontology and SQL playbook.
 
-### Walkthrough A: A Multi-Table Structured Analytics Question
+### Walkthrough A: A Multi-Table Relational Aggregation
 
 **User question:** *"Which city has the most customers? Return the city name and customer count."*
 
-1. **Routing**: The Knowledge Router detects aggregation and ranking signals (`most`, `count`) and routes solely to the structured database agent.
-2. **Introspection**: Table discovery returns the allowlisted tables; the agent selects `customer`, `address`, and `city` based on the ontology edges `customer_has_address` and `address_located_in_city`, and live schema inspection pulls exact column definitions and sample rows.
-3. **Ontology-Guided SQL Generation**: Using the canonical join patterns from the ontology, SQL generation emits:
+1. **Table Discovery & Selection**: Table discovery returns the allowlisted tables. Consulting the ontology edges `customer_has_address` and `address_located_in_city`, the agent selects `customer`, `address`, and `city`.
+2. **Live Introspection**: Live schema inspection pulls exact column definitions and sample rows for those three tables.
+3. **Ontology-Guided SQL Generation**: Following the canonical join patterns from the ontology, SQL generation emits:
    ```sql
    SELECT ci.city, COUNT(*) AS customer_count
    FROM customer cu
@@ -452,253 +341,175 @@ Let's trace three concrete questions through the live playbooks.
    ORDER BY customer_count DESC, ci.city ASC
    LIMIT 1
    ```
-4. **Review & Execution**: The SQL review step verifies join columns, grouping keys, and deterministic tie-breaking; guarded execution confirms the statement is read-only and runs it against PostgreSQL.
-5. **Final Answer**: The agent sees the verified row, emits the final answer (no further SQL needed), and returns the exact city and count—with the executed SQL preserved in response metadata for auditability.
+4. **Review & Execution**: The SQL review step verifies join columns, grouping keys (`ci.city_id, ci.city` to avoid colliding same-named cities in different countries), and deterministic tie-breaking; guarded execution confirms the query is read-only and executes it against PostgreSQL.
+5. **Final Answer**: The agent reads the exact row returned by PostgreSQL, emits the final answer, and preserves the executed SQL in response metadata for auditability.
 
-### Walkthrough B: A Research Question with Confidence Verification
+### Walkthrough B: A Derived Business Formula via a Canonical Metric
 
-**User question:** *"How does multi-head attention work in the Transformer architecture?"*
+**User question:** *"Which customer has the highest outstanding balance?"*
 
-1. **Scope Guardrail**: Scores the query well above `60` as an in-domain AI research question.
-2. **Hybrid Retrieval + Rerank**: Document retrieval runs boosted BM25 and dense kNN search in parallel, fuses results with RRF (`k=60`), reranks the top `2 × K` raw chunks with the cross-encoder, drops chunks scoring below `0.25`, and computes retrieval confidence (`0.7 * top1 + 0.3 * mean(top3)`).
-3. **Confidence Gate & Grading**: Retrieval confidence clears `0.35`, and relevance grading confirms the chunks can answer the question—no rewrite loop needed.
-4. **Generation & Verification**: Answer generation synthesizes the explanation with explicit `[Source: 1706.03762]` document-ID citations. Post-generation verification runs the shared validation pipeline to confirm every cited ID exists in the retrieved set (Layer 2) and runs the decisions-first abstention judge (Layer 3), returning structured confidence signals, source metadata, and a compact execution trace:
-   ```json
-   {
-     "status": "answered",
-     "retrieval_confidence": 0.89,
-     "answer_confidence": 0.94,
-     "citation_valid": true,
-     "abstained": false,
-     "trajectory": [
-       "scope_guardrail",
-       "hybrid_retrieval_and_rerank",
-       "check_retrieval_confidence",
-       "grade_relevance",
-       "generate_answer",
-       "validate_citations_and_grounding"
-     ]
-   }
+1. **Why naive approaches fail**: There is no `balance` column in the `customer` table. Without an ontology, an LLM either guesses a simplified `SUM(rental_rate) - SUM(payment.amount)` (silently dropping overdue late fees) or invents a different formula on every run.
+2. **Ontology Metric Match**: The agent matches the question to the canonical `customer_balance` metric in the YAML ontology, whose definition explicitly combines rental fees, per-day overdue charges on returned rentals, and total payments up to the effective timestamp.
+3. **Metric-Grounded SQL Generation**: After inspecting the live schemas for `customer`, `rental`, `inventory`, `film`, and `payment`, the agent adapts the canonical multi-CTE SQL template to rank customers by balance:
+   ```sql
+   WITH as_of AS (
+     SELECT NOW()::timestamptz AS effective_date
+   ),
+   rental_fees AS (
+     SELECT r.customer_id, COALESCE(SUM(f.rental_rate), 0) AS amount
+     FROM rental r
+     JOIN inventory i ON i.inventory_id = r.inventory_id
+     JOIN film f ON f.film_id = i.film_id
+     CROSS JOIN as_of a
+     WHERE r.rental_date <= a.effective_date
+     GROUP BY r.customer_id
+   ),
+   late_fees AS (
+     SELECT r.customer_id,
+       COALESCE(SUM(
+         CASE
+           WHEN r.return_date IS NOT NULL
+             AND (r.return_date - r.rental_date) > (f.rental_duration * INTERVAL '1 day')
+           THEN EXTRACT(EPOCH FROM ((r.return_date - r.rental_date) - (f.rental_duration * INTERVAL '1 day'))) / 86400
+           ELSE 0
+         END
+       ), 0) AS amount
+     FROM rental r
+     JOIN inventory i ON i.inventory_id = r.inventory_id
+     JOIN film f ON f.film_id = i.film_id
+     CROSS JOIN as_of a
+     WHERE r.rental_date <= a.effective_date
+     GROUP BY r.customer_id
+   ),
+   payments AS (
+     SELECT p.customer_id, COALESCE(SUM(p.amount), 0) AS amount
+     FROM payment p
+     CROSS JOIN as_of a
+     WHERE p.payment_date <= a.effective_date
+     GROUP BY p.customer_id
+   )
+   SELECT
+     c.customer_id,
+     c.first_name,
+     c.last_name,
+     COALESCE(rf.amount, 0) + COALESCE(lf.amount, 0) - COALESCE(pay.amount, 0) AS customer_balance
+   FROM customer c
+   LEFT JOIN rental_fees rf ON rf.customer_id = c.customer_id
+   LEFT JOIN late_fees lf ON lf.customer_id = c.customer_id
+   LEFT JOIN payments pay ON pay.customer_id = c.customer_id
+   ORDER BY customer_balance DESC, c.customer_id ASC
+   LIMIT 1
    ```
-   Had the question been about an unindexed document, Layer 1 (low retrieval confidence) would have stopped execution *before* paying for generation—returning an honest, typed abstention instead of a plausible guess.
+4. **Review, Execution & Audit**: The SQL review step checks that `LEFT JOIN` + `COALESCE` preserve customers with zero payments or zero late fees, read-only execution computes the exact numeric result over the full dataset, and the final answer reports the exact customer and balance alongside the executed SQL.
 
-### Walkthrough C: A Hybrid Question Spanning Both Sources
+### Walkthrough C: Catching Subtle SQL Traps with Review and Self-Correction
 
-**User question:** *"How many active rentals are currently out, and what do papers say about reducing hallucination in RAG?"*
+**User question:** *"How many physical copies are currently available in stock at store 1?"*
 
-1. **Decomposition**: The router identifies both structured database and unstructured document channels, dispatching targeted sub-questions concurrently—and when the knowledge graph is enabled, automatically launching the Graph Search companion agent in parallel with document retrieval.
-2. **Parallel Execution**: The SQL agent runs `SELECT COUNT(*) FROM rental WHERE return_date IS NULL` (guided by the rental-domain ontology rules), the document agent runs hybrid retrieval, grading, and citation validation in parallel, and (when enabled) the graph agent extracts entity, relationship, and cross-document bridge insights backed by the same shared verification pipeline.
-3. **Synthesis**: Once all branches converge, companion filtering drops the graph branch if it abstained or failed, and final synthesis merges the verified SQL count, primary literature prose, and any unique graph-only connections into one coherent answer without repeating boilerplate.
+1. **The hidden SQL trap**: A common LLM mistake for availability questions is writing `WHERE i.inventory_id NOT IN (SELECT r.inventory_id FROM rental r WHERE r.return_date IS NULL)`. If a subquery ever yields a `NULL`, `NOT IN` silently evaluates to zero rows—and a naive model might also filter on `return_date IS NOT NULL` instead of checking for the absence of an open rental.
+2. **Ontology + SQL Review Safeguard**: Guided by the ontology's `inventory_in_stock` metric and audited by the second-pass **SQL review** step, the query uses a null-safe anti-join (`NOT EXISTS`):
+   ```sql
+   SELECT COUNT(*) AS available_copies
+   FROM inventory i
+   WHERE i.store_id = 1
+     AND NOT EXISTS (
+       SELECT 1
+       FROM rental r
+       WHERE r.inventory_id = i.inventory_id
+         AND r.return_date IS NULL
+     )
+   ```
+3. **Bounded Recovery on Runtime Errors**: If a generated query ever hits a PostgreSQL error (such as an invalid type cast or ambiguous column reference), the error message flows straight back into the generation step within the 5-iteration loop budget, allowing the model to fix the SQL deterministically before returning a verified answer.
 
 ---
 
 ## What Matters Here
 
-Four properties distinguish this behavior from classic RAG:
+Four properties distinguish ontology-guided SQL Semantic RAG from classic vector RAG—and from naive raw-DDL Text-to-SQL:
 
-1. **Completeness on structured questions**: Aggregations and listings execute over the entire database table—never a top-5 chunk sample.
-2. **Verifiability by construction**: Structured answers expose the exact SQL that ran; document answers enforce programmatic citation checks against retrieved sources and surface explicit confidence signals (response status, retrieval confidence, citation validity, and abstention flags).
-3. **Honest abstention over hallucination laundering**: Three independent gates (retrieval confidence, citation validation, and abstention judge) catch weak recall or ungrounded synthesis before it reaches the user.
-4. **Deterministic fixability**: When the assistant gets a business metric wrong, you do not endlessly tweak vague prompt prose—you update a `metric` or `edge` in the YAML ontology. When a document chunk is unfindable, you tune field boosts or enable contextual retrieval. Fixes live in data and contracts.
+1. **Completeness on structured questions**: Aggregations, rankings, and listings execute over the entire database table—never a top-5 chunk sample.
+2. **Verifiability by construction**: Every answer is backed by exact database rows and exposes the exact SQL statement that produced them.
+3. **Safety before execution**: Ontology-driven table allowlisting, a dedicated second-pass SQL review gate, a strict read-only guard, and bounded retry loops prevent both destructive queries and silent SQL bugs from reaching users.
+4. **Deterministic fixability**: When the assistant gets a join or business metric wrong, you do not endlessly tweak vague prompt prose—you update an `edge` or `metric` in the version-controlled YAML ontology. Fixes live in data and contracts.
 
 ---
 
 ## Architecture in Practice
 
-### Relational SQL and Table Graphs vs. Dedicated Graph Databases
+### Relational SQL + Schema Ontology vs. Dedicated Graph Databases
 
-A common architectural crossroads in Semantic RAG is choosing the data engine for structured relationships and knowledge graphs:
+A common architectural crossroads when modeling entities and relationships for an AI assistant is choosing the underlying data engine:
 
 - **Dedicated Graph Database (Neo4j / Memgraph + Cypher)**
-- **PostgreSQL (Relational SQL + Table Graph) + OpenSearch (Hybrid & Entity/Relation kNN)**
+- **PostgreSQL (Relational SQL) + Versioned YAML Schema Ontology**
 
-Dedicated graph databases shine when your primary workload is arbitrary-depth graph traversal across a rapidly mutating, deeply linked operational graph. Cypher queries read cleanly for relationship patterns and handle schema evolution gracefully.
+Dedicated graph databases shine when your primary workload is arbitrary-depth graph traversal across a rapidly mutating, deeply linked operational graph. Cypher queries read cleanly for variable-length relationship patterns and handle schema evolution gracefully.
 
-However, a strong pragmatic alternative is to use **PostgreSQL + OpenSearch** for *both* structured analytics and the optional knowledge graph—avoiding a separate Neo4j or Memgraph cluster entirely. Here is why that trade-off works well in practice:
+However, when your source of truth already lives in a relational database, adding a **Minimal Modeling Schema Ontology** on top of **PostgreSQL** delivers the semantic clarity of a graph model without introducing a second stateful database cluster:
 
 ```mermaid
 flowchart TB
+    subgraph app["Application Layer"]
+        ONT["Versioned YAML Schema Ontology<br/>Nodes · Attributes · Edges · Metrics"]
+        AGENT["Text-to-SQL State Machine<br/>Select Tables -> Generate -> Review -> Guard"]
+    end
+
     subgraph pg["PostgreSQL (Single Relational Engine)"]
-        REL["Operational Tables + Document Metadata<br/>Exact SQL: JOIN, GROUP BY, CTE Metrics"]
-        TG["Table Graph (Optional KG)<br/>Entity Nodes, Relation Edges, Provenance"]
+        CAT["Live Schema Catalog<br/>Exact DDL + Sample Rows"]
+        REL["Operational Tables<br/>Exact SQL: JOIN, GROUP BY, Multi-CTE Metrics"]
     end
 
-    subgraph os["OpenSearch (Single Search Engine)"]
-        HC["Hybrid Chunk Index<br/>BM25 + Dense HNSW kNN + RRF"]
-        KV["KG Vector Indices (Optional)<br/>Entity & Relation kNN"]
-    end
-
-    subgraph py["Application Layer (In-Memory)"]
-        ONT["Versioned YAML Schema Ontology<br/>nodes, edges, metrics, attributes"]
-        PATH["PathRAG Subgraph Discoverer<br/>Bounded <= 3-hop DFS + Edge-Flow Ranking"]
-    end
-
-    ONT -->|"guides SQL & allowlist"| REL
-    KV -->|"seed entities & edge pairs"| TG
-    TG -->|"bounded incident edges"| PATH
-    PATH -->|"chunk provenance keys"| HC
+    ONT -->|"canonical joins, metrics & allowlist"| AGENT
+    AGENT -->|"inspect allowlisted tables"| CAT
+    CAT -->|"column types & sample values"| AGENT
+    AGENT -->|"reviewed, read-only SQL"| REL
+    REL -->|"exact rows (or SQL error feedback)"| AGENT
 ```
 
-| Dimension | Dedicated Graph DB (Neo4j / Memgraph) | PostgreSQL + YAML Ontology + Table Graph |
+| Dimension | Dedicated Graph DB (Neo4j / Memgraph) | PostgreSQL + YAML Schema Ontology |
 |---|---|---|
-| **Operational footprint** | Extra stateful cluster, backup pipeline, and query language to operate | Reuses the exact PostgreSQL + OpenSearch stack already running |
-| **Aggregations & analytics** | Possible in Cypher, less familiar for financial/tabular CTEs | Native SQL (`WITH`, window functions, exact `DECIMAL` math, date arithmetic) |
-| **Schema semantics for LLMs** | Schema flexibility, lower join syntax errors | YAML ontology supplies canonical `JOIN` templates + pre-built SQL `metrics`; live introspection catches migrations |
-| **Multi-hop KG traversal** | Native graph engine traversal | Bounded incident-edge query (capped at 500 edges / 100 nodes) + fast in-memory DFS (up to 3 hops) |
-| **Provenance & partitioning** | Custom modeling required | Native corpus/partition scoping and `{document_id}:{chunk_index}` keys linking directly into OpenSearch chunks |
+| **Operational footprint** | Extra stateful cluster, sync/ETL pipeline, backup strategy, and query language to operate | Queries the operational PostgreSQL database directly—no data duplication or sync lag |
+| **Aggregations & financial analytics** | Possible in Cypher, less natural for multi-CTE tabular and financial rules | Native SQL (`WITH`, window functions, exact `DECIMAL` math, date/interval arithmetic) |
+| **Schema semantics for LLMs** | Explicit nodes and edges lower join-syntax errors | Minimal Modeling YAML supplies explicit `nodes`, `edges` (`JOIN` templates), `attributes`, and canonical SQL `metrics` |
+| **Physical schema evolution** | Flexible property graph | Live DDL introspection automatically reflects column additions and current sample values |
+| **Governance & auditability** | Requires custom query guards and rule enforcement | Ontology node list enforces table allowlisting; read-only guard + SQL review gate validate every query |
 
-The takeaway is pragmatic: **you do not need a dedicated graph database to get graph-guided retrieval or ontology-grounded reasoning.** For 1–3 hop entity paths over bounded seed subgraphs, a relational table graph paired with vector indices and in-memory DFS delivers the retrieval benefit without doubling your database operations burden.
-
-### Memory, Latency, and Performance Considerations
-
-Semantic RAG introduces extra steps—routing, embedding, reranking, SQL review, and verification—so latency and resilience must be engineered deliberately:
-
-- **Two-tier Exact + Semantic Caching (Redis Stack)**:
-  Cache misses on full RAG take 15–20 seconds; hits return in **50–100 ms**. Because naive semantic caching risks serving confidently wrong answers to near-miss questions (e.g., *"How does BERT differ from GPT?"* vs. *"How does GPT differ from BERT?"*), we enforce three safeguards:
-    1. **Exact SHA-256 layer** partitioned by query, model, result limit, retrieval mode, and category filters.
-    2. **Semantic kNN layer** prefiltered by the same parameter hash, requiring a `0.70` cosine floor before computing a blended score (`0.10 * exact + 0.20 * fuzzy + 0.70 * semantic`) that must clear a strict **`0.90` confidence threshold**.
-    3. **Zero double-embedding penalty**: on a cache miss, the query embedding computed for the cache lookup is passed straight into hybrid retrieval so the miss path does not pay the ~2-second embedding network round-trip twice.
-- **Bounded Execution Everywhere**:
-    - Document query rewriting is structurally capped at `2` attempts.
-    - SQL self-correction is capped at `5` loops.
-    - PathRAG subgraphs are bounded to `500` edges and `100` nodes around retrieved entity seeds—never scanning the full corpus graph.
-    - KG context assembly enforces explicit per-block token budgets (`4,000` entities, `4,000` relations, `4,000` paths, `12,000` total).
-- **Selective Fault Tolerance & Model Failover**:
-    - Transient network/provider errors retry up to 3 times with exponential backoff (starting at 0.5s, capped at 128s) and jitter; validation errors fail fast without wasting backoff time.
-    - Every node uses **dual timeouts**: a wall-clock timeout (120s LLM / 60s tool) *and* a stream-idle timeout (30s / 15s) to catch stalled token streams.
-    - Terminal failure nodes explicitly opt out of retries and error handlers to prevent infinite error loops.
-    - Centralized LLM fallback chains automatically fail over to secondary models on provider errors without duplicating retry code across agent nodes, while failing fast on dead hosts.
-- **Disk-Backed Embedding Cache**:
-  Caching passage and query vectors locally on disk (namespaced by embedding model) eliminates redundant embedding network round-trips across repeated queries and offline experiment runs.
-- **Decisions-First Judgement Calls**:
-  High-frequency classification gates (routing, guardrail, document grading, abstention judging) use lightweight binary or categorical decision calls first, falling back to structured chat output only when needed—cutting output tokens and latency.
-
-### Limitations and Trade-offs
-
-An honest architecture names what it costs and what is not yet finished:
-
-1. **Index-time LLM cost**: Both **contextual retrieval** and **dual-level KG extraction** require one LLM call per chunk at index time (plus entity/relation embeddings for KG). Both are intentionally **off by default** behind feature flags so you enable them only when evaluation proves the recall gain justifies the spend.
-2. **Graph Search scope & companion overhead**: Running a full Graph Search agent as an automatic parallel companion to document retrieval adds parallel KG retrieval and verification work on document queries. Isolating companion abstentions or failures before synthesis keeps the primary document path safe, while keeping standalone hybrid-chunk retrieval available for lower-latency use cases.
-3. **Ontology maintenance**: The YAML schema ontology acts like an API contract. While live DDL introspection protects against minor column additions, major schema or business-rule changes still require updating `edges` and `metrics` in version control.
-4. **Vector garbage collection on KG re-indexing**: Replacing graph data for a single document cleanly strips orphaned rows in PostgreSQL, but global cleanup of stale entity/relation vectors in OpenSearch requires a broader compaction pass.
-5. **TTL-based cache freshness**: Cached responses expire on a 6-hour TTL rather than invalidating automatically upon re-indexing—acceptable for daily-ingested corpora, but real-time domains require corpus-version keys.
-
----
-
-## Overall System Workflow
-
-Putting ingestion, storage, caching, routing, specialized agents, and observability together gives the complete end-to-end architecture:
-
-```mermaid
-flowchart TB
-    subgraph ingest["Offline Ingestion & Indexing (Write Path)"]
-        PDF["Documents / PDFs"] --> PARSE["Structure-Aware Parser<br/>Markdown + Section Breadcrumbs"]
-        PARSE --> PG_P[("PostgreSQL<br/>Metadata + Sections")]
-        PG_P --> CHUNK["Hierarchical Chunker<br/>+ Optional LLM Contextualization"]
-        CHUNK --> OS_C[("OpenSearch<br/>Hybrid Chunk Index<br/>BM25 + Dense HNSW")]
-        OS_C -.->|"optional KG job"| KG_EX["LLM Entity/Relation Extract"]
-        KG_EX -.-> PG_KG[("PostgreSQL<br/>Table Graph (Nodes & Edges)")]
-        KG_EX -.-> OS_KG[("OpenSearch<br/>Entity & Relation Vectors")]
-    end
-
-    subgraph serve["Online Serving (Read Path)"]
-        U["User Question"] --> CACHE{"Redis Two-Tier Cache<br/>Exact SHA-256 + Semantic >= 0.90"}
-        CACHE -->|"hit (50-100ms)"| RESP["API Response<br/>Answer + Citations/SQL + Trajectory"]
-        CACHE -->|"miss"| ROUTER["Knowledge Router<br/>Classify & Parallel Fan-Out"]
-
-        ROUTER -->|"database"| SQLA["Text-to-SQL Agent<br/>YAML Ontology + Live Schema<br/>Generate -> Review -> Guarded SQL"]
-        ROUTER -->|"documents"| DOCA["Agentic Document RAG<br/>Guardrail -> Hybrid RRF + Rerank<br/>Confidence -> Grade -> Rewrite<br/>Shared Verification Pipeline"]
-        ROUTER -.->|"parallel companion (if KG enabled)"| KGA["Graph Search Agent<br/>Guardrail -> Dual-Level KG + PathRAG<br/>Confidence -> Grade -> Rewrite<br/>Shared Verification Pipeline"]
-        SQLA --> PG_OP[("PostgreSQL<br/>Operational Tables")]
-        DOCA --> OS_C
-        KGA -.-> PG_KG
-        KGA -.-> OS_KG
-        KGA -.-> OS_C
-
-        SQLA --> SYN["Filter & Synthesize"]
-        DOCA --> SYN
-        KGA -.-> SYN
-        SYN --> CACHE
-        SYN --> RESP
-    end
-
-    subgraph obs["Observability & Evaluation"]
-        RESP -.->|"traces + spans"| TRACE["Observability & Tracing<br/>(e.g., Langfuse)"]
-        RESP -.->|"per-request steps/events"| TRAJ["Execution Trajectory"]
-        TRACE --> EV["Three Evaluation Loops<br/>Live LLM Judges · Offline Retrieval · SQL Execution Accuracy"]
-        EV -.->|"scores + human feedback"| TRACE
-    end
-```
-
-Notice the clean separation of concerns: the **write path** (parsing, chunking, optional contextualization, optional KG extraction) is completely decoupled from the **read path** (caching, routing, guarded SQL, verified document RAG), so heavy ingestion never adds latency to user requests.
-
----
-
-## How to Check Assistant Answer Quality
-
-A Semantic RAG system cannot rely on eyeballing five examples after a prompt tweak. Because failure modes differ across layers—retrieval miss, ungrounded generation, bad SQL join, or silent live-traffic drift—we run **three complementary evaluation loops** on top of one shared evaluation core (normalized sample schema, pluggable metrics, and versioned JSON reports):
-
-```mermaid
-flowchart LR
-    subgraph loop1["1. Production Trace Loop"]
-        LT["Unscored Live Traces<br/>(last 24h)"] --> LJ["LLM Judges:<br/>relevancy, helpfulness,<br/>conciseness, hallucination, toxicity"]
-        HF["Human User Feedback"] --> TS["Trace Scores & Drift Tracking"]
-        LJ --> TS
-    end
-
-    subgraph loop2["2. Offline Retrieval Experiment Loop"]
-        CORP["Isolated Test Partition<br/>Auto-generated Q/A"] --> RET["In-Process Retrieval<br/>(Hybrid RRF / KG / PathRAG)"]
-        RET --> RM["Retrieval Judges:<br/>relevance, utilization,<br/>precision, recall"]
-    end
-
-    subgraph loop3["3. Text-to-SQL Execution Loop"]
-        GOLD["Golden Questions +<br/>Reference SQL"] --> SQA["Text-to-SQL Agent<br/>(Ontology + Review Loop)"]
-        SQA --> EXEC["Read-Only Execution<br/>Compare Normalized Result Sets"]
-        EXEC --> ACC["Execution Accuracy (0.0 / 1.0)"]
-    end
-```
-
-1. **Per-request execution trajectories (structural verification)**: Every agentic response records a lightweight execution trajectory (steps, tool events, and summary). Beyond semantic judging, automated tests assert behavior cheaply: *"Did retrieval run before generation?"*, *"Did the rewrite loop stay at or under 2 attempts?"*, *"Did an off-corpus query trigger a retrieval-layer abstention?"*
-2. **Production trace scoring + human feedback**: A batch evaluator pulls unscored traces from the last 24 hours, scores each against prompt-defined metrics (relevancy, helpfulness, conciseness, hallucination, toxicity), and writes numeric scores back onto the original traces—right alongside human feedback so you can eventually measure whether your automated judges actually agree with your users.
-3. **Offline retrieval experiments**: An isolated index partition runs identical question sets across retrieval configurations (hybrid RRF, KG, PathRAG, contextualization toggles, boost weights) and decomposes quality into context relevance, context utilization, context precision, and context recall. Separating retrieval metrics from generation metrics prevents blaming the LLM for a chunking bug—or blaming the index for a generator refusal.
-4. **Text-to-SQL execution accuracy**: Instead of judging SQL text cosmetically, the SQL evaluator runs the agent against golden question/reference-SQL pairs, executes both the generated query and the reference query read-only against PostgreSQL, normalizes both result sets, and scores exact execution match (`1.0` or `0.0`). Whenever you add an ontology edge or refine a business metric, execution accuracy tells you immediately whether join correctness improved.
+The takeaway is pragmatic: **you do not need a dedicated graph database to give an LLM a graph-like semantic model of your domain.** By expressing your relational schema as explicit nodes, attributes, directed edges, and canonical SQL metrics in versioned YAML, you get graph-clarity for LLM reasoning while keeping the exactness and operational simplicity of PostgreSQL.
 
 ---
 
 ## Value of the Approach
 
-Moving from naive vector-similarity RAG to Semantic RAG changes what an AI assistant can reliably own in production:
+Moving from naive vector-similarity RAG (or raw-DDL prompting) to ontology-guided SQL Semantic RAG changes what an AI assistant can reliably own in production:
 
-- **Right tool for the right question**: Aggregates, filters, and business formulas run as verified SQL against relational data; conceptual questions run through boosted hybrid retrieval and cross-encoder reranking; thematic multi-hop questions can leverage graph-guided entity/relation paths.
-- **Trustworthy by default**: Explicit confidence thresholds, programmatic citation validation, SQL review nodes, and fail-closed abstention judges replace confident hallucinations with either verifiable answers or honest refusals.
-- **Maintainable engineering surface**: Business logic lives in a version-controlled YAML ontology, retrieval behavior lives in measurable configuration knobs, and every request leaves a full trace and trajectory.
-- **Pragmatic infrastructure**: Reusing PostgreSQL and OpenSearch for operational tables, hybrid chunks, and table-graph provenance keeps the operational footprint lean while leaving room to scale.
+- **Exact answers, not approximations**: Counts, revenue sums, availability checks, and multi-CTE financial metrics run as formal SQL over live relational tables.
+- **Consistent business logic**: Canonical metrics in the YAML ontology guarantee that "customer balance" or "active rentals" is calculated identically on every request.
+- **Maintainable engineering surface**: Domain knowledge lives in a diffable, code-reviewed YAML contract rather than buried inside sprawling system prompts.
+- **Lean, pragmatic infrastructure**: No secondary graph database cluster or fragile record-to-chunk ETL pipeline is required to unlock semantic reasoning over operational data.
 
 ---
 
 ## Conclusion
 
-Classic RAG proved that pairing an LLM with search is useful. Production deployments proved that **text similarity alone is not understanding**.
+Classic RAG proved that pairing an LLM with retrieval is useful. Production deployments proved that **text similarity alone is not understanding**.
 
-An LLM cannot reliably count rows from five text fragments, infer company-specific financial formulas from raw column names, or decide on its own when retrieved context is too weak to trust. Those responsibilities belong to explicit engineering layers outside the model:
+An LLM cannot reliably count rows from five text fragments, infer company-specific financial formulas from raw column names, or guarantee null-safe relational joins in a single unreviewed shot. Those responsibilities belong to explicit engineering layers outside the model:
 
-- a **curated schema ontology** that gives structured data meaning,
-- a **multi-source router** that sends each question to the engine built to answer it,
-- **hybrid retrieval, reranking, and optional graph routing** that preserve both exact identifiers and conceptual relationships,
-- **defence-in-depth verification** that checks SQL before execution and checks citations and grounding before responding, and
-- **multi-loop evaluation** that measures retrieval recall, SQL execution accuracy, and live traffic drift continuously.
+- a **Minimal Modeling data model** that decomposes the domain into nodes, attributes, edges, and metrics,
+- a **version-controlled schema ontology** that encodes canonical join paths, business formulas, vector-search flags, and table allowlists,
+- **live schema introspection** that grounds every query in current physical DDL and sample values, and
+- a **guarded, review-driven SQL state machine** that audits queries before execution and recovers deterministically within bounded loops.
 
-When you stop asking a language model to guess the structure of your world and instead give it a formal model to reason over, the assistant stops merely generating plausible prose—and starts delivering answers you can verify, debug, and trust.
+When you stop asking a language model to guess the structure of your database and instead give it a formal semantic model to reason over, the assistant stops merely generating plausible prose—and starts delivering exact SQL answers you can verify, debug, and trust.
 
 ---
 
 ## Explore the Reference Implementation
 
-If you want to inspect how these patterns translate into production code—or run the full stack locally with Docker—explore the reference implementation in this repository:
+If you want to inspect how this schema ontology, live introspection, SQL review loop, and read-only guard translate into production code—or run the stack locally with Docker—explore the reference implementation in this repository:
 
-- **[Project Overview & Quick Start](../README.md)** — launch the API, PostgreSQL, OpenSearch, Redis, and tracing services locally.
-- **[Architecture Deep Dive](ARTICLE.md)** — an implementation-level walkthrough of ingestion, hybrid retrieval, agent orchestration, fault tolerance, semantic caching, and production trade-offs.
-- **[Onboarding & Project Layout](onboarding.md)** — directory structure, service endpoints, and how agents, domain modules, and API adapters are wired together.
-- **[Hybrid Search & OpenSearch Design](opensearch-search.md)** — index mappings, BM25 field boosts, kNN settings, and RRF fusion details.
-- **[Dual-Level Knowledge Graph & PathRAG](knowledge-graph.md)** — extraction pipeline, relational table-graph schema, vector indices, and bounded multi-hop path discovery.
-- **[Evaluation Framework](evals.md)** — live trace scoring, offline retrieval experiments, and Text-to-SQL execution-accuracy benchmarks.
+- **[Project Overview & Quick Start](https://github.com/apssouza22/production-rag/README.md)** — launch PostgreSQL and the full stack locally.
+- **[Architecture Deep Dive](https://github.com/apssouza22/production-rag/docs/ARTICLE.md)** — an implementation-level walkthrough of the Text-to-SQL ontology agent alongside the broader multi-source RAG architecture.
+- **[Onboarding & Project Layout](https://github.com/apssouza22/production-rag/docs/onboarding.md)** — directory structure, service endpoints, and where the ontology YAML, SQL agent, and domain modules live.
+- **[Evaluation Framework](https://github.com/apssouza22/production-rag/docs/evals.md)** — how Text-to-SQL execution accuracy is benchmarked by executing generated SQL against golden reference queries in PostgreSQL.
+- **Companion multi-source guides**: if you also want to see how this SQL engine composes with unstructured retrieval in the same repository, see [Hybrid Search & OpenSearch Design](https://github.com/apssouza22/production-rag/docs/opensearch-search.md) and [Dual-Level Knowledge Graph & PathRAG](https://github.com/apssouza22/production-rag/docs/knowledge-graph.md).

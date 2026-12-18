@@ -39,7 +39,7 @@ src/
     ├── kg/                       # Optional dual-level knowledge graph
     ├── opensearch/               # OpenSearch transport client
     ├── llm/                      # LLMClient protocol + factory
-    ├── jinaai/                   # Embeddings + reranker
+    ├── jinaai/                   # Jina embeddings + cross-encoder client (optional rerank)
     ├── indexing/                 # Chunking, contextualization
     ├── arxiv_ingestion/          # Fetch, parse, index pipeline
     ├── paper/                    # Persistence models + repository
@@ -162,7 +162,7 @@ make format             # ruff format
 make lint               # ruff check + mypy
 ```
 
-Key env vars: `OPENAI_API_KEY` (LLM + default embeddings), `JINA_API_KEY` (reranking), `LANGFUSE__*` (optional tracing).
+Key env vars: `OPENAI_API_KEY` (LLM + default embeddings + Decisions rerank), `JINA_API_KEY` (optional cross-encoder rerank / Jina embeddings), `LANGFUSE__*` (optional tracing).
 
 ---
 
@@ -186,6 +186,7 @@ Key env vars: `OPENAI_API_KEY` (LLM + default embeddings), `JINA_API_KEY` (reran
 | Architecture deep dive | [docs/ARTICLE.md](docs/ARTICLE.md) |
 | Onboarding & service access | [docs/onboarding.md](docs/onboarding.md) |
 | OpenSearch retrieval layer | [docs/opensearch-search.md](docs/opensearch-search.md) |
+| Decisions / System 1 reranking | [docs/decisions-reranking.md](docs/decisions-reranking.md) |
 | Dual-level knowledge graph | [docs/knowledge-graph.md](docs/knowledge-graph.md) |
 | Evals framework | [evals/README.md](evals/README.md) |
 | Evals architecture | [docs/evals.md](docs/evals.md) |

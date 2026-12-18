@@ -6,7 +6,6 @@ from typing import Any
 
 from src.config import KGSettings
 from src.domain.db.interfaces.base import BaseDatabase
-from src.domain.jinaai.jina_reranker_client import JinaRerankerClient
 from src.domain.kg.context_format import format_kg_context
 from src.domain.kg.extraction import KgExtractionService
 from src.domain.kg.kg_search_client import KgSearchClient
@@ -22,6 +21,7 @@ from src.domain.kg.schemas import (
 )
 from src.domain.rrf import HybridRrfSearch
 from src.platform.embeddings.protocol import EmbeddingsClient
+from src.platform.rerank.protocol import RerankerClient
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ class DualLevelKGRetrievalService:
         embeddings_client: EmbeddingsClient,
         kg_settings: KGSettings,
         ingestion_name: str,
-        reranker_client: JinaRerankerClient | None = None,
+        reranker_client: RerankerClient | None = None,
         path_discover: PathDiscover | None = None,
     ) -> None:
         self._database = database
@@ -240,9 +240,9 @@ class DualLevelKGRetrievalService:
             return chunks
 
         documents = [chunk.chunk_text for chunk in chunks]
-        model = self._kg_settings.chunk_rerank_model.strip() or "jina-reranker-v2-base-multilingual"
+        model = self._kg_settings.chunk_rerank_model.strip() or None
         try:
-            logger.info("Reranking %d KG evidence chunks with Jina reranker", len(chunks))
+            logger.info("Reranking %d KG evidence chunks", len(chunks))
             rerank_results = await self._reranker_client.rerank(
                 query=query,
                 documents=documents,

@@ -459,7 +459,7 @@ The request/response contracts are defined in `schemas.py` (`HybridSearchRequest
 
 ### The agent retriever tool
 
-The LangGraph agent does **not** call `search_unified()` directly. `create_retriever_tool()` in `src/agents/fusionsearch/tools.py` calls `SearchService.search_rrf()`, which embeds the query, runs `HybridRrfSearch.search_unified()` for hybrid recall, optionally reranks with Jina, then returns formatted context and confidence metadata:
+The LangGraph agent does **not** call `search_unified()` directly. `create_retriever_tool()` in `src/agents/fusionsearch/tools.py` calls `SearchService.search_rrf()`, which embeds the query, runs `HybridRrfSearch.search_unified()` for hybrid recall, optionally reranks candidates (default: **Decisions** `Noul`; optional: Jina cross-encoder via `RERANK__PROVIDER`), then returns formatted context and confidence metadata. Rerank semantics and configuration: [decisions-reranking.md](decisions-reranking.md).
 
 ```42:52:src/agents/fusionsearch/tools.py
         search_result = await rerank_search_service.search_rrf(query=query, top_k=top_k)
@@ -531,6 +531,7 @@ search_unified(query, query_embedding, use_hybrid=True)
 |---------|------|
 | Hybrid recall orchestration | `src/domain/rrf/search.py` |
 | Hybrid + rerank + optional `dual_search` | `src/domain/search/service.py` |
+| Rerank providers (Decisions / Jina) | `src/platform/rerank/` |
 | BM25 query construction (boosts, fuzziness, filters, highlight, sort) | `src/domain/rrf/query_builder.py` |
 | Index mapping, HNSW config | `src/domain/rrf/chunk_index_schema.py` |
 | RRF search pipeline body | `src/domain/rrf/pipeline.py` |

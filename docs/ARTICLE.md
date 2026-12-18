@@ -170,7 +170,7 @@ During ingestion, the LLM output lives on `ChunkMetadata.chunk_context` only lon
 
 Retrieval searches the enriched version; generation reads the original. That split is the whole point. If you embed the enriched text but also feed it to the model, every chunk in your prompt arrives with two or three sentences of machine-written preamble, and the model starts quoting the preamble as though it were a finding in the paper. Conversely, if you generate context and then only use it for embedding, BM25 never benefits, and BM25 is exactly the signal that gains the most, because the generated context is where the searchable proper nouns end up.
 
-Both retrieval signals are wired to the enriched field. The embedding is computed over `contextualized_text`, and the BM25 leg boosts it hardest at `contextualized_text^4` against `chunk_text^2`. Reranking, notably, is fed the raw `chunk_text`: a cross-encoder reading the query and the passage together does not need the situating sentence, and giving it one would let a well-written context sentence score higher than the passage it describes.
+Both retrieval signals are wired to the enriched field. The embedding is computed over `contextualized_text`, and the BM25 leg boosts it hardest at `contextualized_text^4` against `chunk_text^2`. Reranking, notably, is fed the raw `chunk_text`: whether you use a cross-encoder or a Decisions `Noul` predicate, the scorer should read the actual passage, not the situating sentence, or a well-written context line can outrank the passage it describes.
 
 Failure is per-chunk, not per-paper. Context generation runs concurrently under a semaphore of 3; if one chunk's LLM call fails on the primary model, the client walks `BIFROST_FALLBACK_MODELS` before giving up. Only if every model in the chain fails does `chunk_context` stay `None`, `get_contextualized_text()` fall back to the raw text, and the paper still index. You get a document with a mix of contextualized and plain chunks rather than a failed DAG task. The log line reports the ratio (`Contextualized 47/52 chunks`), which is the number to alert on if it starts drifting.
 
@@ -213,7 +213,7 @@ flowchart TD
     RRF --> M["min_score filter"]
     B1 --> M
     M --> RK{"reranker configured?"}
-    RK -->|"yes"| CE["Jina cross-encoder<br/>top_k x 2 candidates to top_k"]
+    RK -->|"yes"| CE["Configured reranker<br/>Decisions Noul (default) or Jina CE<br/>top_k x 2 → top_k"]
     RK -->|"no"| TK["truncate to top_k"]
     CE --> OUT["Documents + metadata"]
     TK --> OUT
@@ -231,7 +231,7 @@ RRF uses only rank position, never raw scores. That matters because BM25 scores 
 
 Each leg over-fetches (`size * 2`) so fusion has a real candidate pool to work with. Fusing two lists of exactly the length you want to return wastes most of the benefit.
 
-Reranking is the last stage and a different kind of model. Bi-encoder retrieval embeds query and document separately, which is what makes it fast and indexable. A cross-encoder reads the query and document *together* and scores the pair, which is far more accurate and far too slow to run over a corpus. So `jina-reranker-v2-base-multilingual` runs over `top_k * 2` candidates and returns `top_k`. This ordering, cheap recall then expensive precision, is the standard shape of a serious retrieval stack.
+Reranking is the last stage and a different kind of model than bi-encoder retrieval. Bi-encoders embed query and document separately, which is what makes recall fast and indexable. Precision at the top of the list needs a scorer that conditions on both: historically a cross-encoder (`RERANK__PROVIDER=jina`, e.g. `jina-reranker-v2-base-multilingual`), or—by default in this codebase—**Decisions / System 1** models that return a yes-probability per candidate via `Noul` against the query state (`RERANK__PROVIDER=decisions`). Either way, the service over-fetches `top_k * 2` candidates and returns `top_k`. See [decisions-reranking.md](decisions-reranking.md) for configuration, batched invoke semantics, and when to pick each provider.
 
 Both external calls degrade rather than fail. If embedding generation raises, the request continues as a BM25 search with a warning logged. If reranking raises, the original search order is used. The user gets a slightly worse answer instead of an error page. The cost of this politeness is that a misconfigured API key produces quietly mediocre results, so these fallbacks need to be visible in your metrics, not just your logs.
 
@@ -255,7 +255,7 @@ flowchart LR
     RR --> CTX["formatted_context<br/>token budgets"]
 ```
 
-That path is **disabled by default** (`KG__ENABLED=false`). Turning it on wires `DualLevelKGRetrievalService` into `SearchService.dual_search()` and exposes `POST /api/v1/kg-retrieval/debug` for inspection. Indexing is offline: `make kg-index DOCUMENT_IDS=...` after hybrid chunks exist (`ARXIV_IDS=` alias), or the eval ingestor when running experiments. Evidence chunks loaded by graph provenance can be **reranked with the same Jina cross-encoder** as hybrid search (`KG__CHUNK_RERANK_ENABLED`, on by default) before token-budget formatting. It does **not** replace BM25+RRF for the LangGraph agent today—the fusionsearch retriever still calls `HybridRrfSearch.search_unified()` via `SearchService` only—so the KG layer is an experimental second channel until product wiring merges graph context with graded chunk retrieval.
+That path is **disabled by default** (`KG__ENABLED=false`). Turning it on wires `DualLevelKGRetrievalService` into `SearchService.dual_search()` and exposes `POST /api/v1/kg-retrieval/debug` for inspection. Indexing is offline: `make kg-index DOCUMENT_IDS=...` after hybrid chunks exist (`ARXIV_IDS=` alias), or the eval ingestor when running experiments. Evidence chunks loaded by graph provenance can be **reranked with Jina cross-encoder** (`KG__CHUNK_RERANK_ENABLED`, on by default)—independent of `RERANK__PROVIDER` on the main agent path—before token-budget formatting. It does **not** replace BM25+RRF for the LangGraph agent today—the fusionsearch retriever still calls `HybridRrfSearch.search_unified()` via `SearchService` only—so the KG layer is an experimental second channel until product wiring merges graph context with graded chunk retrieval.
 
 Why bother with a second channel? Chunk kNN answers "which passage looks like this query?" Graph-guided retrieval answers "which entities and relationships are relevant, and which chunks proved them?"—a different failure mode, useful for comparing structured context against flat recall on the same `ingestion_name` partition. Index-time cost is real: one structured LLM call per chunk plus Jina embeds for deduplicated entity/relation docs; merge into nodes and edges is deterministic Python (append unique description sentences, union chunk keys) without a second summarize model.
 
@@ -831,7 +831,7 @@ Scoring production traffic rather than a static test set is what makes this usef
 
 ### 11.2 Local-PDF retrieval scoring (`evals/experiments`)
 
-`evals/experiments` scores what you *intended* the retrieval stack to do without calling the HTTP API. It ingests PDFs from `evals/experiments/data/arxiv_pdfs/` into a dedicated OpenSearch partition, generates question/reference pairs from indexed chunks, and retrieves through the same in-process `rerank_search_service` the API uses — hybrid search, RRF fusion, Jina reranking. Returned `chunk_text` contexts feed four retrieval-focused metrics (context relevance through context recall). Answers are generated from excerpts only (same grounding instruction as the RAG prompt).
+`evals/experiments` scores what you *intended* the retrieval stack to do without calling the HTTP API. It ingests PDFs from `evals/experiments/data/arxiv_pdfs/` into a dedicated OpenSearch partition, generates question/reference pairs from indexed chunks, and retrieves through the same in-process `rerank_search_service` the API uses — hybrid search, RRF fusion, and the configured reranker (`RERANK__*`, default Decisions). Returned `chunk_text` contexts feed four retrieval-focused metrics (context relevance through context recall). Answers are generated from excerpts only (same grounding instruction as the RAG prompt).
 
 By default the **judges** are not generic chat completions with large structured JSON schemas. They go through OpenAI's **Decisions** API, wired the same way as production guardrail, document grading, and the abstention judge (`EXPERIMENT_JUDGE_BACKEND=decisions`, implemented in `evals/core/judge/` atop `src/platform/decisions`). Set `EXPERIMENT_JUDGE_BACKEND=ragas` when you need byte-for-byte parity with Ragas v2 wrapper behaviour for papers or baselines.
 
@@ -967,7 +967,7 @@ The layer-by-layer walk above spreads the quality techniques across eight sectio
 | Retrieve | `fuzziness: AUTO`, `prefix_length: 2` | Typos and spelling variants still match | Slightly noisier candidates | Yes |
 | Retrieve | RRF fusion, `rank_constant = 60` | Combines incomparable score scales without tuning weights | One OpenSearch pipeline | Yes |
 | Retrieve | Over-fetch `size * 2` per leg | Fusion and reranking get a real candidate pool | 2x candidates scored | Yes |
-| Retrieve | Cross-encoder reranking on raw `chunk_text` | Precision at the top of the list, where it matters | One network call, ~100-300ms | Yes, in the agent path |
+| Retrieve | Reranking on raw `chunk_text` (Decisions `Noul` default, or Jina CE) | Precision at the top of the list, where it matters | One batched Decisions invoke or Jina rerank call | Yes, in the agent path |
 | Retrieve | **Retrieval confidence scoring + per-chunk floor** | Weakly related documents are filtered before generation | None beyond existing search scores | Yes, agentic path |
 | Reason | Guardrail scope score (0-100, threshold 60) | Off-topic queries are refused instead of answered from noise | One LLM call per request | Yes |
 | Reason | **Retrieval confidence gate (threshold 0.35)** | The pipeline abstains when search scores are too low | None; routes before generation | Yes, agentic path |
@@ -1025,7 +1025,7 @@ The dual-level knowledge graph can be indexed and queried via `dual_search` and 
 - **Ingestion:** make it idempotent and let partial failures through. Upsert on a natural key, store what you managed to parse.
 - **Chunking:** respect document structure, split oversized sections into breadcrumb-linked child chunks for precision, and match your embedding model's asymmetric tasks. This is where quality is won.
 - **Contextual retrieval:** give the retriever an enriched chunk and the generator the original one. A chunk that says "the second variant improves recall by 12%" is unfindable until something puts the paper back around it.
-- **Retrieval:** keyword and vector are peers, fuse them by rank not score, then rerank with a cross-encoder. Cheap recall, expensive precision, in that order.
+- **Retrieval:** keyword and vector are peers, fuse them by rank not score, then rerank the over-fetched pool (Decisions by default, Jina cross-encoder optional). Cheap recall, expensive precision, in that order.
 - **Knowledge graph (optional):** extract entities and relations at index time, retrieve with dual keywords into graph + provenance chunks—not a substitute for hybrid search until you wire it into the agent and measure it ([knowledge-graph.md](knowledge-graph.md)).
 - **Generation:** put a gateway in front of providers, configure an explicit model fallback chain per provider (`BIFROST_FALLBACK_MODELS`), seed virtual keys with budgets and rate limits per agent workload, and stop paying tokens for metadata the model doesn't need.
 - **Orchestration:** a state machine with explicit guardrail, grading, bounded retry, and confidence-aware abstention beats a straight pipeline, and costs you extra LLM calls.

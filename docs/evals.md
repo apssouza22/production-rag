@@ -237,7 +237,7 @@ This runner is **self-contained**:
 1. **Ingestion partition** — default `evals-experiments`, set via `OPENSEARCH__INGESTION_NAME` so experiment chunks never mix with dev/production partitions.
 2. **Conditional ingest** — if OpenSearch already has chunks for that partition, skip; else `ExperimentIngestor` in `evals/experiments/ingestion.py` ingests local PDFs under `evals/experiments/data/arxiv_pdfs/` (metadata from arXiv by filename stem) through parse → Postgres → `index_papers_hybrid`. `make experiment-eval-fresh` forces re-indexing.
 3. **Question generation** — LLM writes Q/A pairs from indexed chunks; cached to `evals/experiments/data/generated_queries.json`.
-4. **In-process retrieval** — `make_rerank_search_service()` in `src/domain/search/factory.py` (no HTTP).
+4. **In-process retrieval** — `make_rerank_search_service()` in `src/domain/search/factory.py` (no HTTP); honors `RERANK__*` (default Decisions rerank). See [decisions-reranking.md](decisions-reranking.md).
 5. **Retrieval-focused metrics** — `context_relevance`, `context_utilization`, `context_precision`, and `context_recall` via `evals/core/ragas_metrics.py` (`EXPERIMENT_JUDGE_BACKEND=decisions` matches production grading; `ragas` keeps Ragas v2 wrappers).
 
 ### 5.1 Metric decomposition
